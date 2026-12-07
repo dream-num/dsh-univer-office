@@ -9,7 +9,7 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { closeServer, listen, listenOrAcceptOccupied } from '../support/net.ts'
 import { importHostBundle, repoPath } from '../support/paths.ts'
 
@@ -407,8 +407,11 @@ describe('browser routes and tools', () => {
       [{ code: 'return 1', codeFile: '  ' }, 'GATEWAY_UNAVAILABLE'],
       [{ code: '', codeFile: 'facade-program.js' }, 'GATEWAY_UNAVAILABLE'],
       [{ code: '\t', codeFile: 'facade-program.js' }, 'GATEWAY_UNAVAILABLE'],
+      [{ code: '', codeFile: ' facade-program.js' }, 'INVALID_FILE_PATH'],
+      [{ code: '', codeFile: '' }, 'INVALID_EXECUTION_SOURCE'],
       [{ code: '', codeFile: '  ' }, 'INVALID_EXECUTION_SOURCE'],
       [{ code: '  ' }, 'INVALID_EXECUTION_SOURCE'],
+      [{ codeFile: '  ' }, 'INVALID_EXECUTION_SOURCE'],
       [{}, 'INVALID_EXECUTION_SOURCE']
     ] as const)('treats blank execution sources as omitted (#183): %o', async (source, error) => {
       expectToolError(
@@ -420,6 +423,44 @@ describe('browser routes and tools', () => {
         }),
         error
       )
+    })
+
+    it('forwards the selected execution source verbatim when the sibling is blank (#183)', async () => {
+      const realCodeFile = await realpath(codeFile)
+      const spy = vi.spyOn(toolContext.univer, 'executeUnitContent')
+      try {
+        expectToolError(
+          await execute('univer_execute', {
+            file,
+            unitId: 'unit-1',
+            worktreeId: WORKTREE,
+            code: '  return 1  ',
+            codeFile: ''
+          }),
+          'GATEWAY_UNAVAILABLE'
+        )
+        expectToolError(
+          await execute('univer_execute', {
+            file,
+            unitId: 'unit-1',
+            worktreeId: WORKTREE,
+            code: '\t',
+            codeFile: 'facade-program.js'
+          }),
+          'GATEWAY_UNAVAILABLE'
+        )
+
+        expect(spy).toHaveBeenCalledTimes(2)
+        const firstRequest = spy.mock.calls[0]?.[0]
+        expect(firstRequest).toMatchObject({ code: '  return 1  ' })
+        expect(firstRequest).not.toHaveProperty('codeFile')
+
+        const secondRequest = spy.mock.calls[1]?.[0]
+        expect(secondRequest).toMatchObject({ codeFile: realCodeFile })
+        expect(secondRequest).not.toHaveProperty('code')
+      } finally {
+        spy.mockRestore()
+      }
     })
 
     it.each([
