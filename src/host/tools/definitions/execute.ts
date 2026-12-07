@@ -63,13 +63,13 @@ async function resolveExecutionCode(
   code: string | undefined,
   codeFile: string | undefined
 ): Promise<ExecutionSource> {
-  if ((code === undefined) === (codeFile === undefined)) {
-    throw new UniverError('Provide exactly one of code or codeFile.', 'INVALID_EXECUTION_SOURCE')
+  if (code?.trim() && !codeFile?.trim()) return { code }
+  if (codeFile?.trim() && !code?.trim()) {
+    const source = await resolveReadableFile(scope, codeFile)
+    return { codeFile: source.path }
   }
-  if (code !== undefined) return { code }
-  if (codeFile === undefined) {
-    throw new UniverError('codeFile is required when code is omitted.', 'INVALID_EXECUTION_SOURCE')
-  }
-  const source = await resolveReadableFile(scope, codeFile)
-  return { codeFile: source.path }
+  throw new UniverError(
+    'Provide exactly one non-blank code or codeFile.',
+    'INVALID_EXECUTION_SOURCE'
+  )
 }

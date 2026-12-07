@@ -403,6 +403,26 @@ describe('browser routes and tools', () => {
 
   describe('structured tool failures', () => {
     it.each([
+      [{ code: 'return 1', codeFile: '' }, 'GATEWAY_UNAVAILABLE'],
+      [{ code: 'return 1', codeFile: '  ' }, 'GATEWAY_UNAVAILABLE'],
+      [{ code: '', codeFile: 'facade-program.js' }, 'GATEWAY_UNAVAILABLE'],
+      [{ code: '\t', codeFile: 'facade-program.js' }, 'GATEWAY_UNAVAILABLE'],
+      [{ code: '', codeFile: '  ' }, 'INVALID_EXECUTION_SOURCE'],
+      [{ code: '  ' }, 'INVALID_EXECUTION_SOURCE'],
+      [{}, 'INVALID_EXECUTION_SOURCE']
+    ] as const)('treats blank execution sources as omitted (#183): %o', async (source, error) => {
+      expectToolError(
+        await execute('univer_execute', {
+          file,
+          unitId: 'unit-1',
+          worktreeId: WORKTREE,
+          ...source
+        }),
+        error
+      )
+    })
+
+    it.each([
       [
         'univer_execute',
         () => ({ file, codeFile, unitId: 'unit-1', worktreeId: WORKTREE }),
