@@ -47,7 +47,7 @@ Never write display text back as the stored value.
 
 - Ranges: `sheet.getRange("A1:C9")` or `getRange(row, col, numRows, numCols)`. Numeric rows and columns are zero-based.
 - Sheets: `getActiveSheet()`, `getSheetByName("Sheet1")`, `getSheets()`.
-- Authoritative reads: `getCellData()` / `getCellDatas()` for `v/t/f/s`; `getRawValues()` for unnormalized stored values.
+- Authoritative reads: `getCellData()` / `getCellDataGrid()` for `v/t/f/s`; `getRawValues()` for unnormalized stored values.
 - Presentation reads: `getDisplayValues()` for visible text and `getFormula()` for formula source.
 - Writes: `setValue(cell)`, `setValues(grid)`, `setFormula("=…")`, `clearContent()`, and `clear()`.
 - Dimensions: `getLastRow()`, `getLastColumn()`, and `setRowCount(n)` before out-of-range writes.
