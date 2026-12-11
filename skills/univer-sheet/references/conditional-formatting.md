@@ -37,10 +37,12 @@ sheet.moveConditionalFormattingRule(rules[1].cfId, rules[0].cfId, "before");
 - For color scales, data bars, icon sets, rank/average/duplicate/unique rules, or custom formulas, inspect the matching builder and config interfaces via `univer_api` (`action: "show"`):
   - `FConditionalFormattingBuilder` (`setColorScale`, `setDataBar`, `setIconSet`, `setAverage`, `setRank`, `setDuplicateValues`, `setUniqueValues`, `whenFormulaSatisfied`)
   - `ConditionalFormatHighlightRuleBuilder`, `ConditionalFormatColorScaleRuleBuilder`, `ConditionalFormatDataBarRuleBuilder`, `ConditionalFormatIconSetRuleBuilder`
+- **Icon sets (`setIconSet`)**: pass `{ isShowValue: true, iconConfigs }` with entries `{ operator, value: { type, value }, iconType, iconId }` ordered highest threshold first (`iconId: "0"`, `"1"`, `"2"`, …); call `builder.getIconMap()` for valid `iconType` keys and icon counts.
 - **Exact `univer_api` (`action: "show"`) targets**:
   - `FWorksheet.newConditionalFormattingRule`, `FWorksheet.addConditionalFormattingRule`, `FWorksheet.getConditionalFormattingRules`
   - `FWorksheet.moveConditionalFormattingRule`, `FWorksheet.deleteConditionalFormattingRule`, `FConditionalFormattingBuilder`
   - `ConditionalFormatHighlightRuleBuilder`, `ConditionalFormatColorScaleRuleBuilder`, `ConditionalFormatDataBarRuleBuilder`, `ConditionalFormatIconSetRuleBuilder`
+  - `IIconSet`, `CFNumberOperator`, `CFValueType`
 
 ## Readback & verification
 
