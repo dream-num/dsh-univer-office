@@ -5,7 +5,7 @@ Manage worksheet structure with 0-based row and column indices.
 ## Structure, freeze & outline recipe
 
 ```js
-// Insert / delete / resize rows and columns (0-based indices)
+// Insert / delete / resize rows and columns (0-based indices; size explicitly with setRowHeights / setColumnWidths)
 sheet.insertRowsBefore(1, 1);
 sheet.deleteRows(9, 1);
 sheet.setRowHeights(0, 1, 36);
@@ -49,11 +49,13 @@ if (kept.length > 0) sheet.getRange(`A1:E${kept.length}`).setValues(kept);
 
 ## Exact `univer_api` (`action: "show"`) targets
 
-- `FWorksheet.insertRowsBefore`, `FWorksheet.deleteRows`, `FWorksheet.setRowHeights`, `FWorksheet.setColumnWidths`
-- `FWorksheet.hideRows`, `FWorksheet.showRows`, `FWorksheet.setFrozenRows`
+- `FWorksheet.insertRowsBefore`, `FWorksheet.deleteRows`, `FWorksheet.deleteColumns`, `FRange.deleteCells`
+- `FWorksheet.setRowHeights`, `FWorksheet.setColumnWidths`, `FWorksheet.getRowHeight`, `FWorksheet.getColumnWidth`
+- `FWorksheet.hideRows`, `FWorksheet.showRows`, `FWorksheet.setFrozenRows`, `FWorksheet.getFreeze`, `FWorksheet.getFrozenRows`, `FWorksheet.getFrozenColumns`
 - `FWorksheet.addRowOutline`, `FWorksheet.setDimensionOutlineCollapsed`, `FWorksheet.getDimensionOutlines`
 
 ## Readback & verification
 
-- Check hidden row/column flags and freeze state in `workbook.save().sheets[sheet.getSheetId()]` (`rowData[i].hd`, `columnData[i].hd`, `freeze`).
+- Read freeze state with `sheet.getFreeze()`, `sheet.getFrozenRows()`, and `sheet.getFrozenColumns()`, and sizes with `sheet.getRowHeight(r)` and `sheet.getColumnWidth(c)`.
+- Read row/column visibility (including manual hide and filter/slicer) via `sheet.getSheet().getRowVisible(r)`, `sheet.getSheet().getColVisible(c)`, `sheet.getSheet().getHiddenRows(start?, end?)`, or `sheet.getSheet().getHiddenCols(start?, end?)` (for AutoFilter rows only, `sheet.getFilter()?.getFilteredOutRows()` also works).
 - Inspect row or column outlines with `sheet.getDimensionOutlines(axis)` (`0` for rows, `1` for columns).

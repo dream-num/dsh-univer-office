@@ -21,6 +21,7 @@ await sheet.setTableFilter(tableId, 1, {
 
 - Pass an `IRange` (`range.getRange()`), not an `FRange`, to `sheet.addTable(...)`.
 - Remove a table with `await sheet.removeTable(tableId)`.
+- Built-in `tableStyleId` values are `table-default-0`..`table-default-5` (banded: `0` blue, `1` cyan, `2` green, `3` purple, `4` pink, `5` red); define custom colors or striping with `addTableTheme(tableId, ...)`.
 - Colors in custom table themes must be xlsx-safe (`"#RRGGBB"` or `"rgb(r,g,b)"`).
 - **OOXML Sheet table formulas**: use explicit Excel structured-reference scopes with the exact table name from workbook table metadata (never a table ID, Sheet tab name, display label, guessed case, or `table` placeholder):
   - `Orders[[#This Row],[Amount]]` (or `Orders[@[Amount]]`) for the scalar value in the formula row.

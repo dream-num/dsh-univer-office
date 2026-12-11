@@ -35,4 +35,4 @@ await pt.setSubtotalType(valId, api.Enum.PivotSubtotalTypeEnum.average);
 
 - Locate an existing pivot table on a worksheet with `sheet.getPivotTableByCell(row, col)` (0-based coordinates).
 - Inspect field configuration and aggregation settings with `pt.getFieldIdsByArea(...)` and `pt.getFieldSetting(fieldId)`.
-- Read back the rendered pivot output range with `getDisplayValues()` or `getCellDataGrid()` to verify labels, subtotals, and grand totals.
+- Pivot output is rendered virtually rather than stored in snapshot `cellData` (so `getCellDataGrid()` returns empty cells). Verify structure via `pt.getFieldIdsByArea(...)` / `pt.getFieldSetting(fieldId)`, and read rendered values with `range.getDisplayValues()` after the pivot updates.
