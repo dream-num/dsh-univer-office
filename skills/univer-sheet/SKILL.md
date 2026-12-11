@@ -7,6 +7,8 @@ description: Read, write, format, calculate, and verify Univer Sheet Units throu
 
 Load `univer` first. `univer_execute` provides `univerAPI`, `api` (the same object), and `workbook` (the `FWorkbook` selected by `unitId`). Examples from `univer_api` (`action: "show"`) use `univerAPI`. Never redeclare these injected variables. Execution is ESM and has no `require`.
 
+When a task involves a specialized module (charts, pivot tables, conditional formatting, rich text, etc.), check **Module references** at the bottom and load the matching guide before writing code or calling `univer_api` (`action: "find"`).
+
 ## Facade model
 
 Four-level hierarchy (most reads and edits happen on `FRange`):

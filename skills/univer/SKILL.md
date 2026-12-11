@@ -24,31 +24,23 @@ Use the structured `univer_*` tools whenever the task creates, reads, changes, c
 - `trunk` is the reviewed main line. A worktree is an isolated scope for agent changes. There is no implicit current worktree.
 - Every content write requires the complete address: `file`, draft `worktreeId`, and `unitId`.
 - `univer_execute` persists only when Facade mutations occurred. A read-only execution produces no revision.
+- Output data from `univer_execute` with an explicit `return` of plain JSON (primitives, arrays, plain objects)—`console.log` is discarded, and non-JSON values (`Map`, `Set`, Facade instances) fail and abort the commit.
 - `ready` rejects writes until `reopen`. `merged` and `discarded` are terminal; never reuse them.
 - Tool success is not correctness evidence. Read the changed model back and verify task-specific assertions.
 
-## SVG resources
-
-When a Unit needs icons, logos, emoji, or illustrations, use the bundled resource library instead of inventing placeholders:
-
-1. Call `univer_resources` with `action: "registries"` when registry choice matters.
-2. Call `univer_resources` with `action: "find"` and one or more semantic `queries`; retain the exact returned handles.
-3. Call it with `action: "export"`, those `handles`, and an explicit workspace `output` directory.
-4. Reference the exported SVG files from Slide SVG, or read one handle with `action: "read"` when inline SVG text is required.
-
-Only `colorEditable: true` resources may follow an authored color. Fixed logos, color emoji, and illustrations keep their intrinsic colors. Reuse the exported file; do not copy partial path data from it.
-
 ## Facade API lookup
 
-1. **Locate (`action: "find"`)** — When no relevant class or symbol is known, search with short, single-word noun stems (`pivot`, `outline`, `freeze`, `split`), one stem per query; each query runs independently (queries are not combined as AND, and `find` is case-insensitive and does not interpret intent). Filter by Unit type (`unit: "sheet" | "doc" | "slide" | "base" | "board"` — never pass a `unitId`) and optionally narrow by `kinds`.
+Read the matching Unit skill and any relevant module references first. For APIs not covered there:
+
+1. **Locate (`action: "find"`)** — Search with short, single-word noun stems (`border`, `merge`, `freeze`, `split`), one stem per query; each query runs independently (queries are not combined as AND, and `find` is case-insensitive and does not interpret intent). Filter by Unit type (`unit: "sheet" | "doc" | "slide" | "base" | "board"` — never pass a `unitId`) and optionally narrow by `kinds`.
 2. **Inspect (`action: "show"`)** — Wait for `find` results, then batch the exact `Class.member` and type symbols it returned in one `univer_api` `show` call (or pass a known `<Class>` to browse its member outline). Look up `univerAPI` methods under `FUniver.<member>`. Do not pass `unit` or `kinds` to `show`.
 3. **Verify before calling** — Before running `univer_execute`, verify unfamiliar Facade calls—for both writes and readback checks—against `show` output: method names, parameter shapes, index bases, and `univerAPI.Enum.*` values.
 
 ## Required workflow
 
-1. Call `univer_status` to discover Unit IDs and worktree states.
+1. For an existing `.univer`, call `univer_status` to discover Unit IDs and worktree states.
 2. Create or select one draft worktree. Continue an existing worktree only after confirming its state.
-3. Create a Unit with `univer_unit`, or import one with `univer_import`.
+3. Create a Unit with `univer_unit`, or import one with `univer_import`, and reuse its returned `unitId`.
 4. Load the matching Unit skill before writing Facade code.
 5. Resolve unfamiliar Facade usage with `univer_api` following the lookup rules above. Never guess an unfamiliar signature, parameter type, or enum.
 6. Mutate through `univer_execute`, or through `univer_compile_svg` for generated Slide page content.
@@ -88,7 +80,7 @@ Never reopen or reuse a merged or discarded worktree; create a new worktree inst
 | Verify | `univer_lint` | Check Slide text off-page, container escape, and text overlap. |
 | Verify | `univer_screenshot` | Render Sheet, Doc, Slide, Base, or Board PNG evidence and return it to an image-capable model. |
 | Reference | `univer_api` | Find an unknown name, or show a known class, API, or type. |
-| Reference | `univer_resources` | List/find/read/export bundled SVG resources or clear their download cache. |
+| Assets | `univer_resources` | List (`registries`), `find`, `read`, or `export` bundled SVG icons, logos, emoji, and illustrations (only `colorEditable: true` resources may be recolored; reuse exported files rather than copying partial paths). |
 | Deliver | `univer_export` / `univer_print_pdf` | Export Office files or print Sheet, Doc, Slide, or Board to PDF. |
 
 ## Facade execution
