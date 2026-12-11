@@ -1,3 +1,4 @@
+import type { ApiReferenceFindMatchKind } from '@univer-cli/api-reference'
 import type { FileScope } from './session-file-scope.ts'
 import type { WorktreeReviewAction, WorktreeActionResult } from '../../shared/wire/actions.ts'
 import type { FileState } from '../../shared/wire/state.ts'
@@ -223,6 +224,7 @@ export type ApiReferenceRequest =
       readonly action: 'find'
       readonly queries: readonly string[]
       readonly unit?: UniverUnitKind
+      readonly kinds?: readonly ApiReferenceFindMatchKind[]
       readonly limit?: number
     }
   | { readonly action: 'show'; readonly queries: readonly string[] }

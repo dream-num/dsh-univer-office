@@ -388,10 +388,43 @@ describe('browser routes and tools', () => {
     it.each([
       [{ action: 'find', queries: ['insertImage'], unit: 'board', limit: 3 }, 'FBoard.insertImage'],
       [{ action: 'find', queries: ['getSchema'], unit: 'base', limit: 3 }, 'FBase.getSchema']
-    ])('answers univer_api %o', async (args, label) => {
+    ])('answers univer_api %o with compact text', async (args, symbol) => {
       const result = await execute('univer_api', args)
       expect(result.isError).toBe(false)
-      expect(toolText(result)).toContain(label)
+      const text = toolText(result)
+      expect(text).toContain(`[method] ${symbol}`)
+      expect(text.trimStart().startsWith('{')).toBe(false)
+    })
+
+    it('filters univer_api find by kinds and renders show with DSH hints', async () => {
+      const found = await execute('univer_api', {
+        action: 'find',
+        queries: ['Range'],
+        unit: 'sheet',
+        kinds: ['class'],
+        limit: 5
+      })
+      expect(found.isError).toBe(false)
+      const foundText = toolText(found)
+      expect(foundText).toContain('[class] class FRange')
+      expect(foundText).not.toContain('[method]')
+
+      const shown = await execute('univer_api', {
+        action: 'show',
+        queries: ['FRange.setValue']
+      })
+      expect(shown.isError).toBe(false)
+      const shownText = toolText(shown)
+      expect(shownText).toContain('declare class FRange')
+      expect(shownText).toContain('setValue(')
+      expect(shownText).toContain('// Referenced types')
+
+      const missing = await execute('univer_api', {
+        action: 'show',
+        queries: ['FRange.noSuchMethod']
+      })
+      expect(missing.isError).toBe(false)
+      expect(toolText(missing)).toContain('call univer_api with action: "show" on FRange')
     })
 
     it('lists resource registries', async () => {
