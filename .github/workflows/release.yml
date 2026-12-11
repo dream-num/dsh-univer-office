@@ -24,6 +24,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: dsh-univer-office-release
@@ -150,4 +151,3 @@ jobs:
           status: ${{ job.status }}
           product: dsh-univer-office
           version: ${{ steps.version.outputs.version }}
-          wecom-public-webhook-key: ${{ secrets.WECOM_RELEASE_WEBHOOK_KEY }}
