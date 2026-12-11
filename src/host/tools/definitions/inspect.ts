@@ -2,7 +2,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { Context } from '@deepseek-ai/cordis'
 import { UniverError } from '../../service/errors.ts'
 import { unitId, worktreeId } from '../../service/identifiers.ts'
-import { operationOutput, operationTitle } from '../presentation.ts'
+import { inspectOutput, operationTitle } from '../presentation.ts'
 import { resolveReadableUniverPath } from '../../service/workspace.ts'
 import { toolFileScope } from '../workspace.ts'
 
@@ -32,7 +32,7 @@ export function inspectTool(ctx: Context, timeoutMs: number) {
       range: { type: 'string', description: 'Optional unit range such as Sheet1!A1:D20.' },
       worktreeId: { type: 'string', description: 'Optional worktree scope; omit to inspect trunk.' }
     },
-    output: operationOutput,
+    output: inspectOutput,
     async execute(args, exec) {
       if (args.range !== undefined && args.elementIds !== undefined) {
         throw new UniverError(

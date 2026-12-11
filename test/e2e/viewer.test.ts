@@ -36,7 +36,7 @@ describe('built Viewer', () => {
 
   // [Unit, menu label shown without opening, History open operation]
   const historyCases = [
-    ['Sheet', 'sheet', 'Edit History', null],
+    ['Sheet', 'sheet', 'Edit history', null],
     ['Doc', 'doc', 'Version history', 'docs-history-ui.operation.open'],
     ['Slide', 'slide', 'Version history', 'slides-history-ui.operation.open'],
     ['Base', 'base', 'Version history', 'bases-history-ui.operation.open'],

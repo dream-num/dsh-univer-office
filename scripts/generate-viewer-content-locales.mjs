@@ -28,23 +28,23 @@ const LOCALES = [
 ]
 
 const SDK_LOCALES = {
-  'en-US': 'enUS',
-  'fr-FR': 'frFR',
-  'zh-CN': 'zhCN',
-  'ru-RU': 'ruRU',
-  'zh-TW': 'zhTW',
-  'zh-HK': 'zhHK',
-  'vi-VN': 'viVN',
-  'ja-JP': 'jaJP',
-  'ko-KR': 'koKR',
-  'es-ES': 'esES',
-  'ca-ES': 'caES',
-  'sk-SK': 'skSK',
-  'pt-BR': 'ptBR',
-  'de-DE': 'deDE',
-  'it-IT': 'itIT',
-  'id-ID': 'idID',
-  'pl-PL': 'plPL'
+  'en-US': 'EN_US',
+  'fr-FR': 'FR_FR',
+  'zh-CN': 'ZH_CN',
+  'ru-RU': 'RU_RU',
+  'zh-TW': 'ZH_TW',
+  'zh-HK': 'ZH_HK',
+  'vi-VN': 'VI_VN',
+  'ja-JP': 'JA_JP',
+  'ko-KR': 'KO_KR',
+  'es-ES': 'ES_ES',
+  'ca-ES': 'CA_ES',
+  'sk-SK': 'SK_SK',
+  'pt-BR': 'PT_BR',
+  'de-DE': 'DE_DE',
+  'it-IT': 'IT_IT',
+  'id-ID': 'ID_ID',
+  'pl-PL': 'PL_PL'
 }
 
 const PACKAGES = [
@@ -140,9 +140,9 @@ function viewerLocaleModule(locale) {
 function viewerLoaderModule() {
   const loaders = LOCALES.map(
     (locale) =>
-      `  ${SDK_LOCALES[locale]}: () => import("./${locale}.js").then(({ default: load }) => load())`
+      `  [LocaleType.${SDK_LOCALES[locale]}]: () => import('./${locale}.js').then(({ default: load }) => load())`
   ).join(',\n')
-  return `import type { ILanguagePack, LocaleType } from "@univerjs/core";\n\nconst loaders: Partial<Record<LocaleType, () => Promise<ILanguagePack>>> = {\n${loaders}\n};\n\nconst cache = new Map<LocaleType, Promise<ILanguagePack>>();\n\nexport function loadViewerLocale(locale: LocaleType): Promise<ILanguagePack> {\n  const cached = cache.get(locale);\n  if (cached !== undefined) {\n    return cached;\n  }\n  const loader = loaders[locale];\n  if (loader === undefined) {\n    return Promise.reject(new Error(\`Unsupported Gateway Viewer locale: \${locale}\`));\n  }\n  const pending = loader().catch((error: unknown) => {\n    cache.delete(locale);\n    throw error;\n  });\n  cache.set(locale, pending);\n  return pending;\n}\n`
+  return `import { LocaleType, type ILanguagePack } from '@univerjs/core'\n\nconst loaders: Partial<Record<LocaleType, () => Promise<ILanguagePack>>> = {\n${loaders}\n}\n\nconst cache = new Map<LocaleType, Promise<ILanguagePack>>()\n\nexport function loadViewerLocale(locale: LocaleType): Promise<ILanguagePack> {\n  const cached = cache.get(locale)\n  if (cached !== undefined) {\n    return cached\n  }\n  const loader = loaders[locale]\n  if (loader === undefined) {\n    return Promise.reject(new Error(\`Unsupported Gateway Viewer locale: \${locale}\`))\n  }\n  const pending = loader().catch((error: unknown) => {\n    cache.delete(locale)\n    throw error\n  })\n  cache.set(locale, pending)\n  return pending\n}\n`
 }
 
 function emit(outputDirectory, relativePath, content) {

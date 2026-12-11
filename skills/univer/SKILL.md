@@ -40,11 +40,11 @@ Only `colorEditable: true` resources may follow an authored color. Fixed logos, 
 
 ## Facade API lookup
 
-- No relevant class or API label is known: use `find` with API-name keywords or identifier fragments.
+- No relevant class or API symbol is known: use `find` with API-name keywords or identifier fragments (optionally narrowed by `unit` or `kinds`).
 - A class is known: use `show` on the class to inspect its APIs.
-- A type or exact `Class.member` API label is known: use `show` on that label for signatures, documentation, and examples.
+- A type or exact `Class.member` symbol is known: use `show` on that symbol for signatures, documentation, and examples.
 
-`find` is case-insensitive. Each query is searched independently and returns its own matches; queries are not combined as AND, and `find` does not interpret intent. Pass a useful returned label to `show` instead of searching that label again.
+`find` is case-insensitive. Each query is searched independently and returns its own matches; queries are not combined as AND, and `find` does not interpret intent. Pass a useful returned symbol to `show` instead of searching that symbol again.
 
 ## Required workflow
 

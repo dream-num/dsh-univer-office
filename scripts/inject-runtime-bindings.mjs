@@ -30,18 +30,50 @@ const transitiveBindings = [
 const exactVersionPattern = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
 
 // Wrappers declare their binding either exactly or, since the 1.3 SDK, as a tilde range
-// (`~1.0.4`). The published manifest always pins the resolved exact version.
+// (`~1.0.4` or `~1.4.0-alpha.1`). The published manifest always pins the resolved exact version.
+function parseSemver(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(version)
+  if (match === null) return null
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    prerelease: match[4] === undefined ? [] : match[4].split('.')
+  }
+}
+
+function comparePrerelease(left, right) {
+  const length = Math.max(left.length, right.length)
+  for (let index = 0; index < length; index += 1) {
+    const a = left[index]
+    const b = right[index]
+    if (a === undefined) return -1
+    if (b === undefined) return 1
+    if (a === b) continue
+    const aNumeric = /^\d+$/.test(a)
+    const bNumeric = /^\d+$/.test(b)
+    if (aNumeric && bNumeric) return Number(a) - Number(b)
+    if (aNumeric !== bNumeric) return aNumeric ? -1 : 1
+    return a < b ? -1 : 1
+  }
+  return 0
+}
+
 function satisfiesDeclaration(version, declaration) {
   if (exactVersionPattern.test(declaration)) return version === declaration
-  const tilde = /^~(\d+)\.(\d+)\.(\d+)$/.exec(declaration)
-  if (tilde === null) throw new Error(`unsupported binding declaration ${declaration}`)
-  const installed = /^(\d+)\.(\d+)\.(\d+)$/.exec(version)
+  if (!declaration.startsWith('~')) {
+    throw new Error(`unsupported binding declaration ${declaration}`)
+  }
+  const decl = parseSemver(declaration.slice(1))
+  if (decl === null) throw new Error(`unsupported binding declaration ${declaration}`)
+  const installed = parseSemver(version)
   if (installed === null) return false
-  return (
-    installed[1] === tilde[1] &&
-    installed[2] === tilde[2] &&
-    Number(installed[3]) >= Number(tilde[3])
-  )
+  if (installed.major !== decl.major || installed.minor !== decl.minor) return false
+  if (installed.patch > decl.patch) return installed.prerelease.length === 0
+  if (installed.patch < decl.patch) return false
+  if (decl.prerelease.length === 0) return installed.prerelease.length === 0
+  if (installed.prerelease.length === 0) return true
+  return comparePrerelease(installed.prerelease, decl.prerelease) >= 0
 }
 
 function manifestRootOf(name) {

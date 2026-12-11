@@ -267,7 +267,17 @@ function structuredResult(
     .flatMap((block) => (block.type === 'text' ? [block.text] : []))
     .join('\n')
   const firstBrace = text.indexOf('{')
-  return firstBrace === -1 ? null : parseRecord(text.slice(firstBrace))
+  if (firstBrace === -1) return null
+  const parsed = parseRecord(text.slice(firstBrace))
+  if (
+    parsed === null ||
+    parsed.ok !== true ||
+    typeof parsed.operation !== 'string' ||
+    typeof parsed.file !== 'string'
+  ) {
+    return null
+  }
+  return parsed
 }
 
 function operationName(name: string): UniverOperationName | null {

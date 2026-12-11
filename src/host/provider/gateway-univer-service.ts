@@ -489,6 +489,7 @@ export class GatewayUniverService extends UniverService {
         ? this.api.find({
             terms: request.queries,
             ...(request.unit === undefined ? {} : { unit: request.unit }),
+            ...(request.kinds === undefined ? {} : { kinds: request.kinds }),
             ...(request.limit === undefined ? {} : { limit: request.limit })
           })
         : this.api.show(request.queries)

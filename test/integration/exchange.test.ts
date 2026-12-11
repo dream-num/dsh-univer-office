@@ -525,13 +525,13 @@ describe('import and export through the bundled exchange', () => {
         expect(workbook.get('xl/workbook.xml')).toContain('<sheet name="点位台账"')
       })
 
-      it.fails('displays a Progress value of 88 as 88% in Excel (#105)', () => {
+      it('displays a Progress value of 88 as 88% in Excel (#105)', () => {
         // Built-in formats 9 and 10 are percentages: Excel multiplies the stored value by 100.
         const percent = progress.numFmtId === '9' || progress.numFmtId === '10'
         expect(percent ? progress.value * 100 : progress.value).toBe(88)
       })
 
-      it.fails('keeps a usable Excel table name for a Chinese Base table (#105)', () => {
+      it('keeps a usable Excel table name for a Chinese Base table (#105)', () => {
         expect(tableNames[0]).not.toMatch(/^_+$/)
       })
     })

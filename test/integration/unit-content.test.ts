@@ -243,15 +243,25 @@ describe('Unit content through the bundled Gateway and Workers', () => {
       ['insertImage', 'board', 'FBoard.insertImage'],
       ['getSchema', 'base', 'FBase.getSchema']
     ] as const
-    for (const [query, unit, label] of cases) {
+    for (const [query, unit, symbol] of cases) {
       const found = await gateway.service.apiReference({
         action: 'find',
         queries: [query],
         unit,
         limit: 3
       })
-      expect(found.result?.[0]?.matches?.[0]?.label).toBe(label)
+      expect(found.result?.[0]?.matches?.[0]?.symbol).toBe(symbol)
     }
+    const classes = await gateway.service.apiReference({
+      action: 'find',
+      queries: ['Range'],
+      unit: 'sheet',
+      kinds: ['class'],
+      limit: 5
+    })
+    expect(
+      classes.result?.[0]?.matches?.every((match: { kind: string }) => match.kind === 'class')
+    ).toBe(true)
     const shown = await gateway.service.apiReference({
       action: 'show',
       queries: ['FRange.setValue']

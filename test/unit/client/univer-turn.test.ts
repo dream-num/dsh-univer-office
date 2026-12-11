@@ -1,9 +1,11 @@
+import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import { describe, expect, it } from 'vitest'
 import {
   basename,
   opensFloatingWindow,
   outcomeOfTurnFile,
   resolveTurnFiles,
+  univerTurnDefinition,
   type UniverTurnFile,
   type UniverTurnOperation
 } from '../../../src/client/conversation/univer-turn-definition.ts'
@@ -165,5 +167,79 @@ describe('basename', () => {
     ['demo.univer', 'demo.univer']
   ])('%s → %s', (file, name) => {
     expect(basename(file)).toBe(name)
+  })
+})
+
+describe('univerTurnDefinition', () => {
+  it('tracks plain-text univer_inspect results without misparsing braces in content', () => {
+    const startEvent = {
+      type: 'turn/start',
+      data: { turn: 1 }
+    } as unknown as SessionEvent
+    const callEvent = {
+      type: 'tool/call',
+      data: {
+        turn: 1,
+        callId: 'call-inspect-1',
+        name: 'univer_inspect',
+        arguments: JSON.stringify({
+          file: 'notes/demo.univer',
+          unitId: 'sheet-1',
+          worktreeId: 'wt-1',
+          range: 'Sheet1!A1:B2'
+        })
+      }
+    } as unknown as SessionEvent
+    const resultEvent = {
+      type: 'tool/result',
+      data: {
+        turn: 1,
+        message: {
+          toolCallId: 'call-inspect-1',
+          isError: false,
+          content: [
+            {
+              type: 'text',
+              text: 'Sheet1 A1:B2\nA1: {"operation":"fake","file":"/wrong.univer","result":{"unitId":"bad"}}'
+            }
+          ]
+        }
+      }
+    } as unknown as SessionEvent
+
+    const location = { kind: 'session' as const }
+    const initial = univerTurnDefinition.start({} as never, {
+      role: 'start',
+      event: startEvent,
+      location
+    })
+    const pending = univerTurnDefinition.update({ state: initial } as never, {
+      role: 'update',
+      event: callEvent,
+      location
+    })
+    const completed = univerTurnDefinition.update({ state: pending } as never, {
+      role: 'update',
+      event: resultEvent,
+      location
+    })
+
+    const resolved = resolveTurnFiles(completed.files, '/work')
+    expect(resolved).toEqual([
+      {
+        file: '/work/notes/demo.univer',
+        operations: [
+          {
+            callId: 'call-inspect-1',
+            name: 'inspect',
+            action: null,
+            file: '/work/notes/demo.univer',
+            worktreeId: 'wt-1',
+            unitId: 'sheet-1',
+            phase: 'succeeded'
+          }
+        ]
+      }
+    ])
   })
 })

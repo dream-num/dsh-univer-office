@@ -1,23 +1,23 @@
-import type { ILanguagePack, LocaleType } from '@univerjs/core'
+import { LocaleType, type ILanguagePack } from '@univerjs/core'
 
 const loaders: Partial<Record<LocaleType, () => Promise<ILanguagePack>>> = {
-  enUS: () => import('./en-US.js').then(({ default: load }) => load()),
-  frFR: () => import('./fr-FR.js').then(({ default: load }) => load()),
-  zhCN: () => import('./zh-CN.js').then(({ default: load }) => load()),
-  ruRU: () => import('./ru-RU.js').then(({ default: load }) => load()),
-  zhTW: () => import('./zh-TW.js').then(({ default: load }) => load()),
-  zhHK: () => import('./zh-HK.js').then(({ default: load }) => load()),
-  viVN: () => import('./vi-VN.js').then(({ default: load }) => load()),
-  jaJP: () => import('./ja-JP.js').then(({ default: load }) => load()),
-  koKR: () => import('./ko-KR.js').then(({ default: load }) => load()),
-  esES: () => import('./es-ES.js').then(({ default: load }) => load()),
-  caES: () => import('./ca-ES.js').then(({ default: load }) => load()),
-  skSK: () => import('./sk-SK.js').then(({ default: load }) => load()),
-  ptBR: () => import('./pt-BR.js').then(({ default: load }) => load()),
-  deDE: () => import('./de-DE.js').then(({ default: load }) => load()),
-  itIT: () => import('./it-IT.js').then(({ default: load }) => load()),
-  idID: () => import('./id-ID.js').then(({ default: load }) => load()),
-  plPL: () => import('./pl-PL.js').then(({ default: load }) => load())
+  [LocaleType.EN_US]: () => import('./en-US.js').then(({ default: load }) => load()),
+  [LocaleType.FR_FR]: () => import('./fr-FR.js').then(({ default: load }) => load()),
+  [LocaleType.ZH_CN]: () => import('./zh-CN.js').then(({ default: load }) => load()),
+  [LocaleType.RU_RU]: () => import('./ru-RU.js').then(({ default: load }) => load()),
+  [LocaleType.ZH_TW]: () => import('./zh-TW.js').then(({ default: load }) => load()),
+  [LocaleType.ZH_HK]: () => import('./zh-HK.js').then(({ default: load }) => load()),
+  [LocaleType.VI_VN]: () => import('./vi-VN.js').then(({ default: load }) => load()),
+  [LocaleType.JA_JP]: () => import('./ja-JP.js').then(({ default: load }) => load()),
+  [LocaleType.KO_KR]: () => import('./ko-KR.js').then(({ default: load }) => load()),
+  [LocaleType.ES_ES]: () => import('./es-ES.js').then(({ default: load }) => load()),
+  [LocaleType.CA_ES]: () => import('./ca-ES.js').then(({ default: load }) => load()),
+  [LocaleType.SK_SK]: () => import('./sk-SK.js').then(({ default: load }) => load()),
+  [LocaleType.PT_BR]: () => import('./pt-BR.js').then(({ default: load }) => load()),
+  [LocaleType.DE_DE]: () => import('./de-DE.js').then(({ default: load }) => load()),
+  [LocaleType.IT_IT]: () => import('./it-IT.js').then(({ default: load }) => load()),
+  [LocaleType.ID_ID]: () => import('./id-ID.js').then(({ default: load }) => load()),
+  [LocaleType.PL_PL]: () => import('./pl-PL.js').then(({ default: load }) => load())
 }
 
 const cache = new Map<LocaleType, Promise<ILanguagePack>>()
