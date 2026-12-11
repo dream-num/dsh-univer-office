@@ -140,3 +140,14 @@ jobs:
           echo "## Release ${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- dry-run: ${{ inputs.dry_run }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- published: ${{ inputs.dry_run && 'no' || 'yes' }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Notify Public NPM release channel
+        if: always() && !inputs.dry_run
+        continue-on-error: true
+        uses: dream-num/release-actions/notify-release@v1
+        with:
+          event: public-promote
+          status: ${{ job.status }}
+          product: dsh-univer-office
+          version: ${{ steps.version.outputs.version }}
+          wecom-public-webhook-key: ${{ secrets.WECOM_RELEASE_WEBHOOK_KEY }}
