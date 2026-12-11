@@ -59,8 +59,9 @@ describe('bundled skills', () => {
       'codeFile',
       '- Base: `base`',
       'Do not wait for the user to name a tool',
-      'A class is known: use `show` on the class to inspect its APIs',
-      'Each query is searched independently',
+      'batch the exact `Class.member` and type symbols',
+      'each query runs independently',
+      'Do not pass `unit` or `kinds` to `show`',
       'Error [CODE]: message'
     ]) {
       expect(core.content).toContain(text)
@@ -113,6 +114,21 @@ describe('bundled skills', () => {
     )
     expect([...linked.keys()].toSorted()).toEqual(files.toSorted())
     expect(linked.size).toBe(10)
+  })
+
+  it('links every Sheet reference file from the Sheet skill without CLI commands', async () => {
+    const sheet = await skill('univer-sheet')
+    expect(sheet.resourceBase?.kind).toBe('directory')
+    const linked = await readLinkedReferences(sheet.resourceBase.path, sheet.content)
+    const files = (await readdir(join(sheet.resourceBase.path, 'references'))).map(
+      (name) => `references/${name}`
+    )
+    expect([...linked.keys()].toSorted()).toEqual(files.toSorted())
+    expect(linked.size).toBe(13)
+    const corpus = [sheet.content, ...linked.values()].join('\n')
+    for (const cliCommand of ['univer api ', 'univer skills ', 'univer screenshot']) {
+      expect(corpus).not.toContain(cliCommand)
+    }
   })
 
   it.each(['univer-base', 'univer-board', 'univer-doc', 'univer-sheet', 'univer-slide'])(
