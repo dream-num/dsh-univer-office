@@ -23,5 +23,5 @@ await calculated;
 
 ## Readback & verification
 
-- Look up a single defined name with `workbook.getDefinedName("TaxRate")` or list all with `workbook.getDefinedNames()`.
+- Look up a single defined name with `workbook.getDefinedName("TaxRate")` or list all with `workbook.getDefinedNames()`, and read its target via `dn.getFormulaOrRefString()`.
 - Verify dependent formula cells by registering `onCalculationResultApplied()` before calculation and reading back `getCellDataGrid()`.

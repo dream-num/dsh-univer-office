@@ -48,33 +48,37 @@ Cells are structured `ICellData`: `{ v, t, f?, si?, s?, p? }` — raw stored `v`
 
 ## Styles
 
-- **Inheritance & layers**: styles compose lowest-to-highest as `sheetDefault` → `columnDefaults` → `rowDefaults` → `theme` → `cell` (`type = 'row'`, default; pass `'col'` for column-over-row, or `'cell'` for uncomposed cell-only style). Manage sheet/row/col default layers directly with `sheet.getDefaultStyle()` / `setDefaultStyle(style)`, `getRowDefaultStyle(r)` / `setRowDefaultStyle(r, style)`, and `getColumnDefaultStyle(c)` / `setColumnDefaultStyle(c, style)`.
-- **Read**: `cell.s` in `getCellDataGrid()` is a workbook style ID string; read resolved styles with:
-  - `getCellStyles(type?)`: returns a 2D array `st[r][c]` of `TextStyleValue | null` (even for 1 row; empty cells return `null` even if row/col defaults exist); inspect each cell via `st[r][c]?.getValue()` (`IStyleData` short keys: `ff`, `fs`, `bl`, `it`, `bg`, `cl`, `ht`, `vt`, `bd`, `n.pattern`) or wrapper getters `st[r][c]?.background?.rgb`, `.bold`, `.italic`, `.color?.rgb` (no `getFontColors()`), `.fontSize`, `.numberFormat?.pattern`, `.border`.
-  - `getCellStyleData(type?)`: resolved `IStyleData` for the **top-left cell only** (including empty cells under `'row'`/`'col'`; pass `'cell'` for uncomposed cell-only style).
-  - `getBackgrounds()`: `string[][]` (**returns `"#fff"` when unstyled**—check `st[r][c]?.background?.rgb` or `getCellStyleData()?.bg?.rgb` to detect explicit fills).
-  - `getNumberFormats()`: `string[][]` (`""` when unset).
-- **Write**: `setBackgroundColor`, `setFontColor`, `setFontWeight("bold" | "normal")`, `setFontStyle("italic" | "normal")`, `setFontSize`, `setNumberFormat` / `setNumberFormats`, `setBorder(type, style, color)`, `setHorizontalAlignment("left" | "center" | "normal")` (**`"normal"` = right**; `"right"` throws), `setVerticalAlignment("top" | "middle" | "bottom")`, `setWrap`, `clearFormat()`. Use xlsx-safe colors only (`"#RRGGBB"` or `"rgb(r,g,b)"`—invalid colors can make an exported `.xlsx` unreadable and cannot be repaired by overwriting later).
+- **Read**: `cell.s` in `getCellDataGrid()` is a workbook style ID string. Read resolved styles on `FRange` with:
+  - `getCellStyles(type?)`: 2D array `st[r][c]` of `TextStyleValue | null` (empty cells return `null` even under row/col defaults); read via `st[r][c]?.getValue()` (`IStyleData`) or wrapper getters (`.background?.rgb`, `.color?.rgb`, `.bold`, `.italic`, `.fontSize`, `.numberFormat?.pattern`, `.border`).
+  - `getCellStyleData(type?)`: resolved `IStyleData` for the **top-left cell only** (resolves row/col defaults on empty cells).
+  - `getBackgrounds()` returns `"#fff"` when unstyled—check `st[r][c]?.background?.rgb` or `getCellStyleData()?.bg?.rgb` for explicit fills.
+- **Write**: apply styles via `FRange` setters (`setBackgroundColor`, `setFontColor`, `setFontWeight`, `setFontStyle`, `setFontSize`, `setNumberFormat`, `setBorder`, `setWrap`, `clearFormat`). Non-obvious conventions:
+  - `setHorizontalAlignment("left" | "center" | "normal")` (**`"normal"` = right**; `"right"` throws); `setVerticalAlignment("top" | "middle" | "bottom")`.
+  - `setTextRotation(deg)` (`-90..90`: **negative = counterclockwise/tilt up**, positive = clockwise/tilt down).
+  - Use xlsx-safe colors only (`"#RRGGBB"` or `"rgb(r,g,b)"`—invalid colors can corrupt exported `.xlsx` files permanently).
+- **Default layers**: styles inherit `sheet → col → row → theme → cell`. `getCellStyles()` / `getCellStyleData()` return the composed style by default (pass `'cell'` for cell-only style without inheritance). Read or set layer defaults directly on `sheet` with `getDefaultStyle` / `setDefaultStyle`, `getRowDefaultStyle` / `setRowDefaultStyle`, and `getColumnDefaultStyle` / `setColumnDefaultStyle`.
 
 ## Formulas
 
 - **Read / write**: `getFormulas()` expands shared formulas (`si`), whereas `getCellDataGrid()` only carries `f` on the anchor cell. Write with `setFormula("=…")` or `{ f: "=…", v: null, p: null }` via `setValues()`. Preserve `si` only when deep-copying an existing shared formula.
-- **Recalculate before readback or export**: loading a worktree or trunk snapshot does not recalculate existing formulas, and **structural edits (`deleteRows`, `insertRowsBefore`) clear cached `v` on affected formula cells**. Register `onCalculationResultApplied()` **before** `setFormula()` or `executeCalculation()`, then await it inside the **same `univer_execute`** so cached `v` is persisted before reading values or exporting `.xlsx`:
+- **Recalculate (`FFormula`)**: loading a worktree or trunk snapshot does not recalculate existing formulas, and **structural edits (`deleteRows`, `insertRowsBefore`) clear cached `v` on affected formula cells**. On `const formula = api.getFormula()`, register `onCalculationResultApplied()` **before** `setFormula()` or `executeCalculation()`, then await it inside the **same `univer_execute`** so cached `v` is persisted before readback or export:
 
 ```js
-const applied = api.getFormula().onCalculationResultApplied(10_000);
-api.getFormula().executeCalculation();
+const formula = api.getFormula();
+const applied = formula.onCalculationResultApplied(10_000);
+formula.executeCalculation();
 await applied;
 ```
 
+- **Audit & `FFormula` helpers**: locate formula errors and cycles with `workbook.getAllFormulaError()`, `range.getFormulaError()`, and `workbook.getCircularReferences()`. `FFormula` (`api.getFormula()`) also provides dependency queries (`getRangeDependents`, `getInRangeFormulas`, `getCellDependencyTree`), scratch evaluation (`executeFormulas`), and reference helpers (`moveFormulaRefOffset`, `buildReference`)—inspect signatures with `univer_api` (`action: "show"`, `queries: ["FFormula.<member>"]`).
 - If only a final value is required and cache freshness cannot be guaranteed, writing the stored value directly is the stronger contract.
 
 ## Copy and move
 
-- `FRange` has no `copyTo` / `paste`. Copy values + styles (same sheet or another sheet in the same workbook) with `dst.clear().setValues(src.getCellDataGrid())` (`clear()` prevents merging with existing target styles).
-- **`clearContent()` mutates previously read `getCellDataGrid()` objects in place**—clone with `structuredClone(grid)` whenever reading a range and then calling `clearContent()` on it before `setValues()`.
-- To apply a template style to new values, pass `s: srcCell.s` (same-workbook style ID) or `s: srcRange.getCellStyleData()` (resolved `IStyleData`).
-- When moving cells to a new region, write the destination first, then clear the source with `src.clear()` (or `src.clearContent()` to keep formatting). When shifting whole rows/columns structurally, use `insertRowsBefore` / `deleteRows` / `deleteCells` (see [Rows and outline](references/rows-and-outline.md)).
+- **Copy values & styles**: use `dst.clear().setValues(src.getCellDataGrid())` (`clear()` prevents merging with existing target styles). **`clearContent()` mutates previously read `getCellDataGrid()` objects in place**—clone with `structuredClone(grid)` whenever reading a range before clearing it. Reuse a template style via `s: srcCell.s` (same-workbook style ID) or `s: srcRange.getCellStyleData()`.
+- **Copy/fill formulas**: for adjacent fills, use `await srcRange.autoFill(targetRange, applyType?)` (`targetRange` includes `srcRange`; `applyType`: `"COPY" | "SERIES" | "ONLY_FORMAT" | "NO_FORMAT"`). For non-adjacent formula copies, shift references with `api.getFormula().moveFormulaRefOffset(formula, colOffset, rowOffset, ignoreAbsolute?)` (keeps `$` locked unless `ignoreAbsolute` is `true`).
+- **Move a cell block (with formula reference updates)**: execute `await api.executeCommand("sheet.command.move-range", { fromUnitId, toUnitId, fromSubUnitId, toSubUnitId, fromRange: src.getRange(), toRange: dst.getRange() })` (always pass explicit `fromSubUnitId` / `toSubUnitId`—otherwise it targets the active sheet; returns `false` if an overlapping move crosses merged cells), then recalculate formulas.
+- **Shift whole rows/columns**: use `moveRows`, `moveColumns`, `insertRowsBefore`, `deleteRows`, or `deleteCells` (see [Rows and outline](references/rows-and-outline.md)).
 
 ## Module references
 

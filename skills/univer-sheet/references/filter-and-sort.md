@@ -5,8 +5,11 @@ Create AutoFilters on a header-included range and manage column criteria through
 ## Sort and filter recipe
 
 ```js
-// Sort data rows descending by column index 2 (0-based, column C)
-sheet.getRange("A2:C6").sort([{ column: 2, ascending: false }]);
+// Sort data rows by column index 2 descending, then column 0 ascending (0-based worksheet columns)
+sheet.getRange("A2:C6").sort([
+  { column: 2, ascending: false },
+  { column: 0, ascending: true },
+]);
 
 // Create an AutoFilter on A1:C6 and keep only "North" in column index 1 (column B)
 const filter = sheet.getRange("A1:C6").createFilter();
