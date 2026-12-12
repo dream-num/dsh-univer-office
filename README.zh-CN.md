@@ -163,7 +163,7 @@ DSH 会自动选择这些工具，日常使用不需要手动调用。它们在�
 | `univer_lint` | 检查 Slide 文字越界、溢出和重叠 |
 | `univer_compile_svg` | 将 SVG 布局按文字度量添加到 Slide |
 | `univer_screenshot` | 把支持的内容渲染为 PNG 图片供审阅 |
-| `univer_print_pdf` | 把 Sheet、Doc、Slide 或 Board 打印为 会话可写路径中的 PDF 文件 |
+| `univer_print_pdf` | 把 Sheet、Doc、Slide 或 Board 打印为会话可写路径中的 PDF 文件 |
 | `univer_api` | 按关键词查找插件内置的 Univer API 符号并查看精确引用 |
 | `univer_resources` | 查找和使用内置图标、Logo、Emoji 与插画 |
 
@@ -189,7 +189,7 @@ DSH 会自动选择这些工具，日常使用不需要手动调用。它们在�
 - 打开旧版 `.univer` 时会原地升级到 v3，即使只是用 DSH 只读会话查询状态也会触发升级。Host 需要有权限在原文件旁保存备份，并在迁移和验证成功后替换原文件。升级失败时原文件保持不变。再次打开同一份未变化的文件时复用这份备份，不会再复制一份。
 - 截图、PDF 打印、Slide 布局检查和 SVG 文字度量需要本机 Chromium 系浏览器。Chrome/Chromium 与 Microsoft Edge 会被自动探测；也可以通过 `browserExecutablePath` 配置项或 `UNIVER_RENDER_BROWSER` 环境变量指定浏览器可执行文件路径（例如 Windows 上的 Edge）。
 - Slide 的母版、版式页和演讲者备注不在当前编辑范围内。
-- Board 的思维导图、表格、墨迹和高级编辑，以及 Board 文件导出尚未开放。
+- Board 暂不支持文件导出。
 - 启用内置任务指引时，插件会替换 DSH 自带的 `office`、`office-docx`、`office-xlsx` 和 `office-pptx` 技能，使 Word、Excel 和 PowerPoint 任务走 Univer，而不是 python-docx、openpyxl 或 python-pptx。DSH 的 LibreOffice Kit 技能（`office-render`、`office-recalculate` 和 `office-export-pdf`）保持可用。如需保留 DSH 原有技能，设置 `skills: false`。加载其中任一技能后，`univer_*` 工具从下一步起披露；如需改为无条件披露，设置 `activationSkills: []`。
 
 ## 配置
@@ -219,7 +219,7 @@ DSH 会自动选择这些工具，日常使用不需要手动调用。它们在�
 | `activationSkills` | 全部内置技能 | 成功加载其中任一技能后，从下一步起披露全部 `univer_*` 工具。空数组表示无条件披露；`skills: false` 也隐含此行为 |
 | `telemetry` | `true` | 发送匿名产品遥测 |
 
-Viewer 页面、HTTP API 与 WebSocket 协作流量由插件直接挂载在 DSH WebServer origin 上（`/univer-viewer/...` 与 `/uf/...`），远程部署沿用现有 DSH 访问入口即可，无需额外反向代理配置。每个浏览器请求均通过 `connection` 服务完成 DSH 浏览器鉴权。Viewer 文档打开与 `/univer-api` 请求还会校验指定会话的文件权限；后续 `/uf` API 与 WebSocket 请求不依赖插件会话 cookie，也不重复会话权限校验。已通过鉴权的浏览器可以寻址 Host 进程有权访问的任意 `.univer` 文件，远程部署也采用相同规则。在 DSH 桌面端，Viewer 通过受鉴权保护的运行时接口获取当前 Host loopback 地址，用于 WebSocket 连接；HTTP 请求仍由桌面壳转发。Gateway 始终只监听 loopback，不对外暴露。（原 `viewerBaseUrl` 配置已随本次变更移除，保留时会被忽略。）
+Viewer 页面、HTTP API 与 WebSocket 协作流量由插件直接挂载在 DSH WebServer origin 上（`/univer-viewer/...` 与 `/uf/...`），远程部署沿用现有 DSH 访问入口即可，无需额外反向代理配置。每个浏览器请求均通过 `connection` 服务完成 DSH 浏览器鉴权。Viewer 文档打开与 `/univer-api` 请求还会校验指定会话的文件权限；后续 `/uf` API 与 WebSocket 请求不依赖插件会话 cookie，也不重复会话权限校验。已通过鉴权的浏览器可以寻址 Host 进程有权访问的任意 `.univer` 文件，远程部署也采用相同规则。在 DSH 桌面端，Viewer 通过受鉴权保护的运行时接口获取当前 Host loopback 地址，用于 WebSocket 连接；HTTP 请求仍由桌面壳转发。Gateway 始终只监听 loopback，不对外暴露。
 
 ## 遥测
 
@@ -245,7 +245,7 @@ pnpm run build
 pnpm run test
 ```
 
-`.npmrc` 让 `@univer-cli`、`@univerjs`、`@univerjs-pro` 三个 scope 从 Univer 的 insider registry（`https://insider-npm-registry.univer.work/`）解析。该源对外公开，不需要账号或 token，主要用于访问 Univer 的 insider 版本；正式版本推荐从 npm 下载安装。
+`.npmrc` 让 `@univerkit` scope 从 Univer 的 insider registry（`https://insider-npm-registry.univer.work/`）解析。该源对外公开，不需要账号或 token，主要用于访问 Univer 的 insider 版本；正式版本推荐从 npm 下载安装。
 
 ## 官方包名
 

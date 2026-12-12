@@ -56,7 +56,7 @@ For DSH compatibility changes, build `lib/` first, then point `UNIVER_DSH_RUNTIM
 
 Run `pnpm run typecheck` for TypeScript changes and `git diff --check` before every handoff. Report the exact commands that completed successfully.
 
-`pnpm run typecheck` does not cover `src/gateway-app/**`: the root `tsconfig.json` excludes it and `tsconfig.viewer.json` includes only its `contract/`. Gateway type errors therefore surface in the integration tests rather than in the typecheck, so treat `pnpm run build:gateway` plus `pnpm run test:integration` as the Gateway type gate. A relative import that omits its file extension (`from './collab-service'`) resolves at runtime but makes every type it re-exports `any`, which silently disables checking at the call sites; always write the explicit `.ts`/`.js` path this repository otherwise requires.
+`pnpm run typecheck` does not cover `src/gateway-app/**` or `src/workers/unit-content/**`: the root `tsconfig.json` excludes both, and `tsconfig.viewer.json` includes only `src/gateway-app/contract/`. Type errors in those directories therefore surface in builds and integration tests rather than in `typecheck`, so treat `pnpm run build:gateway` / `pnpm run build:worker` plus `pnpm run test:integration` as their type gates. A relative import that omits its file extension (`from './collab-service'`) resolves at runtime but makes every type it re-exports `any`, which silently disables checking at the call sites; always write the explicit `.ts`/`.js` path this repository otherwise requires.
 
 ## 3. Architecture and Cordis boundaries
 
