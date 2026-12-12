@@ -36,8 +36,10 @@ merge preview 只对 `ready` worktree 开放。Gateway 调用 Collaboration SDK 
 
 ## Viewer 的 Office 交换
 
-Viewer Ribbon 的交互式导入导出使用 Gateway 中逐 `.univer` 隔离的 Universer exchange 协议：`source=1` 上传、异步 import/export task、sign-url 与 artifact content。该协议只挂在 trunk 路径；导入在当前 `.univer` trunk 创建新 Unit 并发布结构化 `unit_added` 事件，导出从 trunk head 物化快照。
+Viewer Ribbon 的交互式导入导出只开放在 trunk。每个文件的 SDK Transport 注册 `UniverExchangeEndpoint`，由 `UniverExchangeService` 处理按 Unit 类型发起的转换和任务查询。Gateway 适配 `source=1` 上传、签名链接和下载。导入时直接用转换生成的 snapshot 创建 trunk Unit，创建成功后发布 `unit_added`。导出时由 SDK 物化 trunk head。
 
 SDK 1.2.0 起 exchange-client 系列包只保留服务与 Facade，不再提供导入导出 UI；`render-preset/import-export` 按 Unit 类型保存 univer-pro `v1.2.0` 示例插件 `custom-import-export`（Sheet、Doc、Slide 的 Ribbon“文件”菜单与 Base 工具栏按钮），仅在传入 `exchangeClientConfig` 时注册在对应 exchange-client 插件之后。
 
-临时 artifact 和 task 有界、可过期，并随文件 runtime 一起释放。嵌入资源继续使用 `source=3` 且按 Unit/worktree 授权，两类文件协议不得混用。docx 导入的兼容模式由 import options 的 `doc.docType`（`traditional`/`modern`）决定：两个导入入口（Unit Content Worker 与该协议）在缺省时都显式解析为 `traditional` 以保留源页面几何，`modern` 是 pageless 语义、会重写页面版面，仅由调用方显式选择；上游 exchange binding 的 serde 缺省值不做兜底依据。
+临时文件由每个文件 runtime 的内存 File Service 管理。嵌入资源使用 `source=3`，持久化在当前文件中。只有从已存储的 trunk Unit 发起的导出可以读取该 Unit 的嵌入资源。上传的 JSON 快照没有本地资源或在线附件的读取权限。
+
+DOCX 导入支持 `options.doc.docType`。Viewer 沿用当前文档的模式，缺省时选择 `traditional` 保留页面几何。`modern` 使用无分页布局。

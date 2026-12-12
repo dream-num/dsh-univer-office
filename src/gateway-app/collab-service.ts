@@ -59,7 +59,6 @@ import {
 } from '@univer/univerfile-sqlite'
 import { unitAdapter } from './univer/unit-types.js'
 import { KeyedLock } from './util/lock.js'
-import { GatewayExchangeService } from './exchange/gateway-exchange-service.js'
 
 export interface CollabServiceOptions {
   /** `.univer` file path; ":memory:" (default) for an ephemeral store. */
@@ -122,7 +121,6 @@ export class CollabService {
   public readonly runtime: GatewayFileRuntime
   public readonly storage: TrunkStorageCompatibility
   public readonly worktrees: WorktreeCatalogCompatibility
-  public readonly exchange: GatewayExchangeService
 
   private readonly _lock = new KeyedLock()
   private readonly _comparisons = new Map<string, PinnedComparisonRecord>()
@@ -136,7 +134,6 @@ export class CollabService {
     this.runtime = new GatewayFileRuntime(options)
     this.storage = new TrunkStorageCompatibility(this.runtime)
     this.worktrees = new WorktreeCatalogCompatibility(this.runtime)
-    this.exchange = new GatewayExchangeService(this)
   }
 
   public async createUnit(type: number, input: CreateUnitInput = {}): Promise<CreateUnitResult> {
@@ -468,10 +465,13 @@ export class CollabService {
     worktreeId: string,
     type: number,
     name: string,
-    unitId = newUnitId(),
     snapshot?: object
   ): Promise<WorktreeCreatedUnit> {
     const adapter = unitAdapter(type)
+    const unitId = snapshot && 'id' in snapshot ? snapshot.id : newUnitId()
+    if (typeof unitId !== 'string' || !unitId.trim() || unitId.length > 255) {
+      throw new Error('Invalid snapshot Unit ID')
+    }
     const raw = snapshot ?? adapter.defaultData(unitId, name)
     const data = withInitialIdentity(this._externalizeImages(raw, unitId, worktreeId), unitId)
     await this.runtime.worktreeService.createUnitFromData(
@@ -856,7 +856,6 @@ export class CollabService {
     this._comparisons.clear()
     this._materializedComparisons.clear()
     this._preparedComparisonContexts.clear()
-    await this.exchange.dispose()
     await this.runtime.dispose()
   }
 

@@ -28,14 +28,12 @@ import { getUploadFile, isSupportedFileType } from './utils/tool.js'
 
 export function getDocImportOptionFromDocumentFlavor(
   documentFlavor?: DocumentFlavor
-): IExchangeDocImportOption | undefined {
+): IExchangeDocImportOption {
   switch (documentFlavor) {
     case DocumentFlavor.MODERN:
       return { docType: ExchangeDocType.MODERN }
-    case DocumentFlavor.TRADITIONAL:
-      return { docType: ExchangeDocType.TRADITIONAL }
     default:
-      return undefined
+      return { docType: ExchangeDocType.TRADITIONAL }
   }
 }
 

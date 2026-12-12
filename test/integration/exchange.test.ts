@@ -119,10 +119,10 @@ describe('import and export through the bundled exchange', () => {
       {
         type: 3,
         name: 'Copied image reference',
-        snapshot: snapshot.value
+        snapshot: { ...snapshot.value, id: 'copied-slide' }
       }
     )
-    expect(copy.unitId).toEqual(expect.any(String))
+    expect(copy.unitId).toBe('copied-slide')
     await expect(exportUnit(copy.unitId, 'foreign-picture.pptx')).rejects.toThrow(
       'The embedded Office file was not found'
     )
@@ -220,41 +220,80 @@ describe('import and export through the bundled exchange', () => {
       return Buffer.from(await response.arrayBuffer())
     }
 
+    async function createPictureDraft(kind: 'doc' | 'sheet') {
+      const source = await readFile(repoPath('test', 'fixtures', 'exchange', 'slide-picture.pptx'))
+      const png = readZip(source).get('ppt/media/image1.png')!
+      const draft = await gateway.createWorktree(`embedded-${kind}`)
+      const unitId = await gateway.createUnit(draft, kind, 'Picture')
+      const form = new FormData()
+      form.append('file', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'picture.png')
+      const uploaded = await fetch(
+        `${gateway.origin}/uf/${gateway.fileKey}/worktrees/${draft}/universer-api/stream/file/upload?source=${FileSource.UnitEmbedded}&assign=${unitId}&size=${png.length}`,
+        { method: 'POST', body: form }
+      )
+      expect(uploaded.status).toBe(201)
+      const { FileId } = await uploaded.json()
+      const image = JSON.stringify(FileId)
+      const code =
+        kind === 'doc'
+          ? `const paragraph = doc.getParagraphs()[0];
+           const offset = paragraph.getRange().startOffset;
+           return !!(await doc.insertImage({source: ${image}, imageSourceType: api.Enum.ImageSourceType.UUID,
+             width: 32, height: 32, textRange: {startOffset: offset, endOffset: offset, collapsed: true, segmentId: paragraph.getSegmentId()}}));`
+          : `const sheet = workbook.getActiveSheet();
+           const picture = await sheet.newOverGridImage().setSource(${image}, api.Enum.ImageSourceType.UUID)
+             .setColumn(1).setRow(1).setWidth(32).setHeight(32).buildAsync();
+           sheet.insertImages([picture]); return true;`
+      expect(await gateway.execute(draft, unitId, code)).toMatchObject({
+        committed: true,
+        value: true
+      })
+      return { draft, unitId, png }
+    }
+
+    it('keeps floating images editable after tool and Viewer XLSX imports (univer-cli#96)', async () => {
+      const source = await createPictureDraft('sheet')
+      const bytes = await readFile(
+        await exportUnit(source.unitId, 'picture.xlsx', { worktreeId: source.draft })
+      )
+      const tool = await importFile('tool.xlsx', bytes)
+      const fileID = await upload(
+        bytes,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'viewer.xlsx'
+      )
+      const task = await postJson(`${exchangeBase()}/exchange/2/import`, { fileID, outputType: 1 })
+      const imported = await waitForExchangeTask(exchangeBase(), task.taskID)
+      expect(imported.status, imported.error?.message).toBe('done')
+      const viewerDraft = await gateway.createWorktree('edit-viewer-import')
+      async function expectRemoval(draft: string, id: string, remove: string) {
+        const edit = await gateway.execute(
+          draft,
+          id,
+          `
+          const sheet = workbook.getActiveSheet()
+          const image = sheet.getImages()[0]
+          const owner = image.getUnitId()
+          await ${remove}
+          return {owner, workbook: workbook.getId(), remaining: sheet.getImages().length}
+        `
+        )
+        expect(edit).toMatchObject({
+          committed: true,
+          value: { owner: id, workbook: id, remaining: 0 }
+        })
+      }
+      await expectRemoval(worktreeId, tool.unitId, 'image.remove()')
+      await expectRemoval(viewerDraft, imported.import.unitID, 'sheet.deleteImages([image])')
+    })
+
     it.each([
       { kind: 'doc', type: 1, format: 'docx', folder: 'word' },
       { kind: 'sheet', type: 2, format: 'xlsx', folder: 'xl/drawings' }
     ] as const)(
       'embeds the uploaded $kind image in both draft and trunk exports (#122)',
       async ({ kind, type, format, folder }) => {
-        const source = await readFile(
-          repoPath('test', 'fixtures', 'exchange', 'slide-picture.pptx')
-        )
-        const png = readZip(source).get('ppt/media/image1.png')!
-        const draft = await gateway.createWorktree(`embedded-${kind}`)
-        const unitId = await gateway.createUnit(draft, kind, 'Picture')
-        const form = new FormData()
-        form.append('file', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'picture.png')
-        const uploaded = await fetch(
-          `${gateway.origin}/uf/${gateway.fileKey}/worktrees/${draft}/universer-api/stream/file/upload?source=${FileSource.UnitEmbedded}&assign=${unitId}&size=${png.length}`,
-          { method: 'POST', body: form }
-        )
-        expect(uploaded.status).toBe(201)
-        const { FileId } = await uploaded.json()
-        const image = JSON.stringify(FileId)
-        const code =
-          kind === 'doc'
-            ? `const paragraph = doc.getParagraphs()[0];
-           const offset = paragraph.getRange().startOffset;
-           return !!(await doc.insertImage({source: ${image}, imageSourceType: api.Enum.ImageSourceType.UUID,
-             width: 32, height: 32, textRange: {startOffset: offset, endOffset: offset, collapsed: true, segmentId: paragraph.getSegmentId()}}));`
-            : `const sheet = workbook.getActiveSheet();
-           const picture = await sheet.newOverGridImage().setSource(${image}, api.Enum.ImageSourceType.UUID)
-             .setColumn(1).setRow(1).setWidth(32).setHeight(32).buildAsync();
-           sheet.insertImages([picture]); return true;`
-        expect(await gateway.execute(draft, unitId, code)).toMatchObject({
-          committed: true,
-          value: true
-        })
+        const { draft, unitId, png } = await createPictureDraft(kind)
         expectPicture(
           await readFile(await exportUnit(unitId, `draft.${format}`, { worktreeId: draft })),
           folder,
@@ -309,7 +348,10 @@ describe('import and export through the bundled exchange', () => {
       expect((await downloaded.arrayBuffer()).byteLength).toBeGreaterThan(0)
     })
 
-    it('imports an uploaded docx into a snapshot that keeps its page setup', async () => {
+    it.each([
+      { mode: 'default', options: {}, flavor: 1 },
+      { mode: 'modern', options: { doc: { docType: 'modern' } }, flavor: 2 }
+    ])('imports an uploaded DOCX in $mode mode', async ({ options, flavor }) => {
       const fileID = await upload(
         LANDSCAPE_DOCX,
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -318,7 +360,7 @@ describe('import and export through the bundled exchange', () => {
       const task = await postJson(`${exchangeBase()}/exchange/1/import`, {
         fileID,
         outputType: 2,
-        options: {}
+        options
       })
       const imported = await waitForExchangeTask(exchangeBase(), task.taskID)
       expect(imported.status).toBe('done')
@@ -329,7 +371,8 @@ describe('import and export through the bundled exchange', () => {
       const document = JSON.parse(
         Buffer.from(String(snapshot?.originalMeta ?? ''), 'base64').toString('utf8')
       )
-      expect(document.documentStyle?.documentFlavor).toBe(1)
+      expect(document.documentStyle?.documentFlavor).toBe(flavor)
+      if (flavor === 2) return
       expect(document.body?.sectionBreaks?.[0]).toMatchObject({
         pageSize: { width: near(1122.6), height: near(793.8) },
         marginTop: near(120),

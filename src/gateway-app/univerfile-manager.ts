@@ -154,6 +154,9 @@ export class UniverfileManager {
       collab: this._createCollab(normalized, create),
       events: new EventHub()
     }
+    univerfile.collab.runtime.exchange.onUnitCreated = (unitId, unitType, name) => {
+      univerfile.events.emit('', { type: 'unit_added', unitId, unitType, name })
+    }
     this._univerfiles.set(normalized, { univerfile, lastAccessMs: Date.now() })
     return univerfile
   }

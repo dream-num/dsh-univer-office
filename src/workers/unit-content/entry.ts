@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { extname, isAbsolute } from 'node:path'
 import type { ContentInspectionQuery } from '@univer-cli/content-inspection'
 import type { CollaborationUnitData } from '@univer-cli/univer-collaboration-runtime'
@@ -33,19 +34,6 @@ import {
 } from './runtime/content-runtime.ts'
 
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
-type ImportOfficeFile = (
-  path: string,
-  options: ImportOptions
-) => Promise<Readonly<Record<string, unknown>>>
-type ExportOfficeFile = (
-  data: Readonly<Record<string, unknown>>,
-  path: string,
-  options: ExportOptions
-) => Promise<void>
-
-const importOfficeFile = importFile as unknown as ImportOfficeFile
-const exportOfficeFile = exportToFile as unknown as ExportOfficeFile
-
 interface BaseRequest extends UnitContentRuntimeInit {
   readonly filePath: string
 }
@@ -98,7 +86,7 @@ interface WorkerEnvelope {
   readonly error?: { readonly code: string; readonly message: string }
 }
 
-const envelope = await main().then<WorkerEnvelope>(
+const envelope = await main().then<WorkerEnvelope, WorkerEnvelope>(
   (result) => ({ ok: true, result }),
   (error: unknown) => ({
     ok: false,
@@ -115,10 +103,14 @@ async function main(): Promise<JsonValue> {
   const request = parseRequest(JSON.parse(await readStdin()) as unknown)
   await configureExchange(univerServerCredentials(process.env))
   if (request.operation === 'import') {
-    return (await importOfficeFile(
-      request.sourcePath,
-      importOptions(request.sourcePath, request.unitType, request.docType)
-    )) as unknown as JsonValue
+    const unitId = randomUUID()
+    const data = await importFile(request.sourcePath, {
+      ...importOptions(request.sourcePath, request.unitType, request.docType),
+      unitId
+    })
+    if (!isRecord(data) || data.id !== unitId)
+      throw new Error('Exchange returned an unexpected Unit ID')
+    return data as JsonValue
   }
   const collaboration = await loadUnitContentRuntime(request)
   try {
@@ -162,6 +154,9 @@ async function main(): Promise<JsonValue> {
 }
 
 async function exportUnit(request: ExportRequest, unitData: CollaborationUnitData): Promise<void> {
+  // Collaboration can also return a PDF snapshot, which Office Exchange cannot export.
+  if ('sourceDocumentRef' in unitData)
+    throw codedError('EXPORT_UNIT_TYPE_UNSUPPORTED', 'Cannot export PDF as Office')
   const options = unitExportOptions(request, unitData)
   const scopedOptions = withOfficeExportFiles(options, request.unitId, async (assetId) => {
     const url = new URL(
@@ -177,11 +172,7 @@ async function exportUnit(request: ExportRequest, unitData: CollaborationUnitDat
     }
     return new Uint8Array(await response.arrayBuffer())
   })
-  await exportOfficeFile(
-    unitData as Readonly<Record<string, unknown>>,
-    request.outputPath,
-    scopedOptions
-  )
+  await exportToFile(unitData, request.outputPath, scopedOptions)
 }
 
 function unitExportOptions(request: ExportRequest, unitData: CollaborationUnitData): ExportOptions {
@@ -197,7 +188,7 @@ function unitExportOptions(request: ExportRequest, unitData: CollaborationUnitDa
   switch (unitType) {
     case UniverInstanceType.UNIVER_SHEET: {
       const format = sheetLikeFormat(extension, 'Sheet')
-      const formulaCalculation = FormulaCalculationMode.FORCED
+      const formulaCalculation = FormulaCalculationMode.NO
       if (format === ExchangeFormat.XLSX) return { type: unitType, format, formulaCalculation }
       const order = 'sheetOrder' in unitData ? unitData.sheetOrder : []
       return {
