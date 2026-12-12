@@ -1,48 +1,85 @@
 # Host 服务
 
-DSH 以裸包名挂载根 Cordis 插件，从包清单发现浏览器入口。根插件挂载 Provider 和 webServer，并按配置挂载 Tools 和 Skill Provider，各自的注册与监听随所属 fiber 释放。参见[根插件](../../src/host/index.ts)和[服务定义](../../src/host/service/univer-service.ts)。
+DSH 以裸包名 `dsh-univer-office` 挂载根 Cordis 插件，并通过 `package.json#dsh.client` 发现浏览器端入口。根插件校验并解析配置后，先以 fire-and-forget 触发[产品遥测](telemetry.md)，再依次挂载 Service Provider、`univer-web`，并按 `tools` 与 `skills` 开关条件挂载工具插件与技能插件。所有注册与监听绑定到所属 Cordis fiber，卸载时完整回收。
 
-## 服务边界
+## `UniverService` 服务边界
 
-`UniverService` 是 Host 内部唯一稳定的领域入口。Service Definition 只描述调用方依赖的行为，不暴露 HTTP、Gateway endpoint、worker 协议或子进程对象。
+`UniverService` 是 Host 内部唯一的领域服务契约（`ctx.univer`）。Tools Consumer 与 webServer Consumer 只调用该接口，不接触 Gateway HTTP/WS 协议、Worker 进程、文件系统或子进程对象。
 
-服务能力分为六组：
+| 能力分组 | 职责 |
+| --- | --- |
+| 文件与状态 | `newFile`、`fileState`、`status`、`gatewayStatus`、`ensureGateway`、`unitContentStatus` |
+| Worktree 协作 | `worktree`、`worktreeAction`（创建、`ready`、`reopen`、`merge`、`discard`） |
+| Unit 内容 | `unit`、`inspectUnitContent`、`executeUnitContent`、`importUnitContent`、`exportUnitContent` |
+| 渲染与输出 | `lintUnitLayout`、`compileSvg`、`screenshotUnit`、`printUnitPdf` |
+| API 参考 | `apiReference`（从随包精确版本 `@univer-cli/api-reference` 检索符号与文档） |
+| SVG 资源库 | `resources`（列举 registry、检索、读取、导出与清理缓存） |
 
-- File 与状态：创建空 `.univer` 容器，读取 trunk、worktree 与 Unit 状态；
-- Collaboration：创建 worktree，执行 ready、reopen、merge 与 discard 生命周期操作；
-- Unit Content：在 draft worktree 中创建、移除或导入 Unit，以及检查、执行、导出和读取 machine render snapshot；
-- Render：对 Slide snapshot 执行布局检查，把 SVG 编译为 Facade program 并提交到显式 draft worktree，以及为显式 Unit、依赖 Unit 和图片资源装配渲染源并生成 PNG 或 PDF；
-- API Reference：查找 API 候选并读取指定 Facade/方法的完整参考。
-- Resource Library：列出 registry、按语义搜索、读取 SVG、导出到会话可写目录和清理 Provider-owned 缓存。
+文件、worktree 与 Unit 标识在服务层均使用 branded 类型（[identifiers.ts](../../src/host/service/identifiers.ts)），避免无语义裸字符串跨层传递。配置在 [config.ts](../../src/host/config.ts) 统一校验与解析：端口、超时、缓存上限及绝对路径（`browserExecutablePath`、`resourceCacheRoot`）均在插件启动时完成检查。
 
-工具与会话 HTTP 请求各自解析当前 DSH 会话的文件策略。Provider 按每条路径的读写用途复核真实路径。启用策略时可读取 Host 可读的文件，写入范围由会话模式和 DSH 的 `writableRoots` 决定。没有策略服务时，读写均限于会话工作区。判断目录包含关系时，若路径拼写不匹配，Provider 会将目标的祖先与授权根目录按设备号和 inode 比对，以识别同一目录的别名。文件 ID、worktree ID 和 unit ID 在服务层使用 branded 类型，不能以无语义的裸字符串跨层传递。
+## 会话文件授权
 
-打开获准读取的旧版 `.univer` 会触发存储层的原地升级，备份和替换使用 Host 的文件系统权限。
+工具调用与 `/univer-api` 请求先按当前 DSH 会话构造 `FileScope`，再由 Provider 在操作边界以 `realpath` 复核输入与输出路径：
 
-工具和会话 HTTP 路由通过 `ctx.univer` 调用服务。Provider 组合 Gateway、Unit 内容操作、资源库和渲染操作，在访问前用会话策略与 realpath 校验输入及输出路径。配置在 [Host 配置入口](../../src/host/config.ts) 校验并解析。
+| 策略模式 | 读权限 | 写权限 |
+| --- | --- | --- |
+| 启用 `sandboxPolicy`（`read-only` / `workspace-write`） | Host 可读路径 | 仅限 `writableRoots(policy)` 内的路径 |
+| 启用 `sandboxPolicy`（`danger-full-access`） | Host 可读路径 | Host 可写路径 |
+| 未加载 `sandboxPolicy` 服务 | 仅限会话工作区 | 仅限会话工作区 |
 
-## 状态与进程生命周期
+关键授权约束：
 
-Provider 先授权文件，再按文件路径缓存短期的 `FileState` Promise，并发读取共享结果。读取失败移除对应条目，文件或 worktree 变更使缓存失效。Client 从会话 API 获取附带 Viewer URL 的状态。参见[服务实现](../../src/host/provider/gateway-univer-service.ts)和[缓存](../../src/host/provider/state-cache.ts)。
+- **二次路径复核**：Provider 在实际读写前后调用 `assertReadableFile`、`assertWritableFile` 或 `assertWritableOutput`，若二次解析结果与已授权路径不一致，返回 `SESSION_SCOPE_DENIED`。
+- **目录别名识别**：判断路径包含关系时，若路径字符串前缀不匹配，会沿祖先目录比对设备号与 inode，兼容软链接或挂载别名。
+- **旧版 `.univer` 原地升级**：读取获准访问的旧格式 `.univer` 文件会触发存储层原地升级，备份与替换使用 Host 进程的文件系统权限（即使在 `read-only` 会话中也会触发）。
 
-每个插件实例管理一个 Gateway。并发启动共享一个启动操作，启动失败、进程提前退出或插件卸载时释放所有权。多个工作区复用进程，各次工具操作仍须单独授权。
+## 状态缓存与 Gateway 进程管理
 
-Host 从配置的端口（默认 `9080`）启动随包 Gateway。子进程成功绑定回环端口后，通过本次启动专属的 Node IPC 通道报告实际监听端口。Host 核对端口并验证 Viewer 健康页后才对外提供 origin。复用时再次检查该子进程的 IPC 连接与 Viewer 健康状态。
+### `FileState` 缓存
 
-如果绑定失败且子进程以约定的端口占用退出码结束，Host 将端口加一再试。其他启动错误或超时会结束本次启动并返回失败。两个 Host 即使同时从同一端口启动，也各自持有独立的 Gateway。卸载时 Host 等待自己启动的子进程退出；Host 意外退出时，子进程随 IPC 断开关闭服务。参见[启动协议](../../src/shared/gateway-process-protocol.ts)和[进程管理](../../src/host/processes/gateway/supervisor.ts)。
+Provider 维护两个短期 `StateCache`：
 
-## 浏览器会话 API
+- `stateCache`（默认 `stateCacheTtlMs = 1000` ms）：按文件路径缓存可写会话的 `FileState` Promise，并发读取共享同一次请求。不可写会话的查询直接计算只读状态，不写入共享缓存。
+- `unitCache`（默认 `unitCacheTtlMs = 5000` ms）：缓存 worktree 变更 Unit 列表。
 
-webServer Consumer 使用 DSH `webServer` 的 prefix route 注册 `/univer-api`。资源如下：
+读取失败时立即清除缓存条目；文件或 worktree 发生写入后，对应文件的缓存条目立即失效。
 
-- `GET /univer-api/status`：Gateway 与 Unit 内容能力状态；
-- `POST /univer-api/gateway/start`：按需启动插件持有的 Gateway；
-- `GET /univer-api/state`：按 `sessionId` 校验当前会话对文件的读权限 后返回文件与 worktree 状态；
-- `POST /univer-api/worktree-action`：按请求体中的 `sessionId` 校验文件写权限后执行用户发起的 ready、reopen、discard 或 merge。
+### Gateway Supervisor
 
-路径是浏览器协议，不等同于 Service 方法。Router 负责 HTTP method、请求体大小、JSON 和字段校验，route handler 只把已验证请求映射为服务调用。错误返回稳定的错误 code 和可显示消息，不把堆栈、绝对内部资源路径或子进程输出原样暴露给浏览器。
+每个插件实例通过 `GatewaySupervisor` 管理一个专属的随包 Gateway 子进程：
 
-`/univer-api/worktree-action` 必须绑定当前 DSH 会话及其文件策略，不能只凭浏览器提交的
-绝对路径授权。Viewer 内置操作走已通过 DSH 鉴权的 `/uf`，不额外绑定会话范围。
+1. **并发启动合并**：多次并发 `ensureGateway()` 共享同一次启动 Promise；启动失败、子进程退出或卸载时释放所有权并允许重试。
+2. **端口探测与回环绑定**：从 `gatewayPort`（默认 `9080`）开始启动子进程。子进程绑定 `127.0.0.1` 端口后，经专属 Node IPC 通道发送 `gateway-listening` 报告实际端口；Host 核对端口并验证 Viewer 健康页通过后才对外返回 origin。
+3. **端口占用递增**：若子进程以退出码 `98`（`GATEWAY_PORT_IN_USE_EXIT_CODE`）退出，Supervisor 将端口加一重试（直至 `65535`）；其他启动失败或超时（`gatewayStartupTimeoutMs`）立即中止并返回错误。
+4. **复用与回收**：复用已有进程前重新检查 IPC 连接与健康状态；多个工作区可复用同一 Gateway 进程，但每次操作仍独立执行会话文件授权。卸载时 Provider 先关闭 Unit Content Runtime Pool，再停止自己启动的 Gateway；Host 异常退出时，Gateway 在 IPC 断开后自动关闭。
 
-Viewer 文档打开、后续文件 API 和 WebSocket 各自的鉴权范围见 [Viewer 同源部署](../operations/viewer-same-origin.md)。服务与路由验证见 [Host 集成测试](../../test/integration/host.test.ts)，进程启动和回收见 [Gateway 生命周期测试](../../test/integration/gateway-lifecycle.test.ts)。
+## 浏览器会话 API（`/univer-api`）
+
+`univer-web` 在 DSH WebServer 注册前缀路由 `/univer-api`（`auth: 'required'`），单请求 JSON body 上限 `64 KiB`，响应统一带 `cache-control: no-store`：
+
+| 路由 | 鉴权与范围 | 职责 |
+| --- | --- | --- |
+| `GET /univer-api/status` | DSH 连接鉴权 | 返回 Gateway 运行阶段与 Unit 内容能力状态 |
+| `POST /univer-api/gateway/start` | DSH 连接鉴权 | 按需启动插件持有的 Gateway |
+| `GET /univer-api/state?file=...&sessionId=...` | DSH 连接鉴权 + 会话读权限 | 返回 `FileState`，并在路由层为投影 Viewer URL 追加 `&sessionId=<sid>` |
+| `POST /univer-api/worktree-action` | DSH 连接鉴权 + 会话写权限 | 按请求体中的 `sessionId` 执行用户发起的 `ready`、`reopen`、`discard` 或 `merge` |
+
+Router 负责校验 HTTP method、请求体大小、JSON 语法与必填字段，错误映射为稳定 JSON `{ ok: false, code, message }`，不向浏览器暴露堆栈、内部绝对路径或原始子进程输出：
+
+| HTTP 状态码 | 对应错误码 |
+| --- | --- |
+| `401` / `403`（连接鉴权） | `UNAUTHORIZED` / `FORBIDDEN` |
+| `403`（文件策略） | `FILE_PERMISSION_DENIED`、`SESSION_SCOPE_DENIED` |
+| `400` | `INVALID_REQUEST`、`INVALID_FILE_PATH`、`SESSION_SCOPE_UNAVAILABLE` |
+| `500` | 其余 `UniverError` 或 `INTERNAL_ERROR` |
+
+Viewer 文档打开、`/uf` 代理与 WebSocket 隧道的同源鉴权规则见 [Viewer 同源部署](../operations/viewer-same-origin.md)。
+
+## 源码与测试入口
+
+- 根插件与配置：[index.ts](../../src/host/index.ts)、[config.ts](../../src/host/config.ts)
+- 服务定义与授权：[univer-service.ts](../../src/host/service/univer-service.ts)、[workspace.ts](../../src/host/service/workspace.ts)
+- Provider 与缓存：[gateway-univer-service.ts](../../src/host/provider/gateway-univer-service.ts)、[state-cache.ts](../../src/host/provider/state-cache.ts)
+- Gateway 进程管理：[supervisor.ts](../../src/host/processes/gateway/supervisor.ts)、[gateway-process-protocol.ts](../../src/shared/gateway-process-protocol.ts)
+- 会话 API：[webServer 插件](../../src/host/webServer/plugin.ts)、[router.ts](../../src/host/webServer/router.ts)
+- 集成测试：[Host 集成测试](../../test/integration/host.test.ts)、[会话文件策略测试](../../test/integration/session-file-policy.test.ts)、[Gateway 生命周期测试](../../test/integration/gateway-lifecycle.test.ts)

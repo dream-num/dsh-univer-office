@@ -1,67 +1,76 @@
 # DSH × Univer 架构总览
 
-本插件以单个 DSH bundle 交付。Agent 和用户通过不同入口操作同一份 `.univer` 文件：Host 提供会话服务，Gateway 管理文档与版本，Worker 处理 Unit 内容，浏览器中的 Viewer 展示文档。初次阅读可以先顺着下图走一遍，再从文末索引进入负责该行为的模块。
+`dsh-univer-office` 以单个 DeepSeek Harness（DSH）bundle 交付。Agent 与用户在同一个 `.univer` 文件上协作：Host 提供会话服务与安全边界，Gateway 管理文档、版本与协作协议，Worker 处理 Unit 内容和 Office 转换，Render Machine 执行无头浏览器渲染，Viewer 在浏览器中呈现文档与审阅界面。
 
-## 文档的两个入口
+## 系统入口与数据流
 
 ```mermaid
 flowchart TB
     Model["DSH Agent"] -->|调用 univer_* 工具| Tools
     subgraph Browser["用户浏览器"]
-        Client["DSH Client"] -->|用 Host 返回的 URL 打开| Viewer["Viewer · 文档编辑与比较"]
+        Client["DSH Client"] -->|打开 Host 授权的 URL| Viewer["Viewer · 文档编辑与比较"]
     end
     subgraph Host["DSH Host"]
-        Tools["Tools Consumer"] -->|ctx.univer| Service["UniverService 接口"]
-        API["webServer · 会话 API"] -->|ctx.univer| Service
-        Service -.->|由 Provider 实现| Provider["Service Provider"]
+        Tools["Tools Consumer"] -->|ctx.univer| Service["UniverService"]
+        API["webServer · /univer-api"] -->|ctx.univer| Service
+        Service -.->|实现| Provider["Service Provider"]
         Proxy["webServer · Viewer 同源代理"]
     end
-    Client -->|/univer-api 查询状态| API
+    Client -->|查询状态与发起审阅操作| API
     Viewer -->|协作请求与实时订阅| Proxy
     Proxy -->|转发 HTTP / WebSocket| Gateway["Gateway · 协作服务"]
     Provider -->|管理文件与 worktree| Gateway
-    Gateway -->|读写| File[(".univer 文件 · SQLite")]
+    Gateway -->|读写| File[(".univer · SQLite")]
 ```
 
-**Agent 修改文档。** 模型通过 DSH Skill Registry 加载随包工作流，调用工具，经 `ctx.univer` 进入 Provider。Provider 校验工作区与目标文件，调用 Worker 执行指定 Unit 的修改，Gateway 确认提交。工具把文件、worktree 和 Unit 标识写入可回放的会话事件。
+- **Agent 路径**：模型从 DSH Skill Registry 按需加载内置技能，调用 `univer_*` 工具，经 `ctx.univer` 进入 Service Provider。Provider 校验会话文件策略后，通过 Gateway 和 Worker 读写目标 Unit，并将文件、worktree 与 Unit 标识写入可回放的会话事件。
+- **用户路径**：DSH Client 从会话事件或文件树获取目标，向 `/univer-api` 查询权威状态，并用 Host 返回的同源 URL 打开 Viewer。Viewer 的 HTTP 与 WebSocket 流量经同源代理转发到本机 loopback Gateway，多个 Viewer 可同时订阅同一文档。
 
-**用户打开预览。** DSH Client 从会话事件或文件树获得目标，向 Host 查询当前状态，用 Host 授权的 URL 打开 Viewer。Viewer 的 HTTP 请求和 WebSocket 通过 DSH 同源代理到达 Gateway，多个 Viewer 可以订阅同一文档。
-
-## 进程与职责
+## 进程与运行时边界
 
 ```mermaid
 flowchart TB
-    Provider["Service Provider · 校验工作区与文件路径"]
+    Provider["Service Provider · 路径授权与编排"]
     Provider -->|按需启动与回收| Supervisor["Gateway Supervisor"]
-    Supervisor -->|管理进程| Gateway["Gateway · 确认提交与版本"]
-    Provider -->|文件与 worktree 操作| Adapter["Gateway Adapter"]
+    Supervisor -->|子进程 + IPC| Gateway["Gateway · 提交确认与持久化"]
+    Provider -->|文件与 worktree 控制| Adapter["Gateway Adapter"]
     Adapter -->|HTTP| Gateway
     Provider -->|检查、执行、读取渲染快照| Pool["Runtime Pool"]
-    Pool -->|按文件、分支与 Unit 复用| Runtime["Collaboration Runtime Worker"]
+    Pool -->|按 key 复用| Runtime["Collaboration Runtime Worker"]
     Provider -->|Office 导入与导出| Worker["Unit Content Worker · 一次性"]
     Runtime -->|同步 Unit 内容| Gateway
     Worker -->|导出时读取 Unit| Gateway
-    Provider -->|传入快照与资源，或 SVG| Render["Render Machine · 无头浏览器"]
+    Provider -->|装配快照、依赖与资源| Render["Render Machine · 无头浏览器"]
 ```
 
-Host 中的 Tools 与会话 API 都依赖 `UniverService`，由 Provider 实现。Provider 管理子进程的生命周期和工作区文件操作。Gateway 对文档内容、worktree 与 revision 负责，使用 SQLite 存储。Worker 经 Gateway 同步内容，Render Machine 接收 Provider 装配的渲染输入。Client 与 Host 通过可序列化的 wire 数据通信。
-
-Host 按会话文件策略授权工具操作、状态查询和 Viewer 文档打开。后续 Viewer 文件 API 与 WebSocket 使用 DSH 连接鉴权，已认证浏览器可访问 Host 进程有权打开的文件。完整边界见 [Viewer 同源部署](operations/viewer-same-origin.md)。
-
-## 模块索引
-
-| 想了解的问题 | 阅读入口 |
+| 边界 | 约束 |
 | --- | --- |
-| 谁授权文件访问、提供会话 API、维护缓存和启动 Gateway？ | [Host 服务](modules/host-service.md) |
-| 模型怎样获得工具，哪些操作需要审批？ | [Agent 工具与技能](modules/agent-integration.md) |
-| 浮窗何时打开或关闭？回合卡片和文件树如何选择目标？ | [Client 预览与审阅](modules/client-preview-and-review.md) |
-| 页面如何呈现 Unit、处理焦点并展示两个版本的差异？ | [Viewer](modules/viewer.md) |
-| 谁确认提交、持久化历史、处理 worktree 与比较会话？ | [Gateway](modules/gateway.md) |
-| 哪些任务复用 Worker？Office 文件如何导入导出？ | [Unit 内容与 Worker](modules/unit-content.md) |
-| 快照和引用资源如何生成布局检查结果、PNG 或 PDF？ | [渲染与输出](modules/rendering.md) |
-| SVG 资源如何查找、缓存和导出？ | [SVG 资源库](modules/resource-library.md) |
-| 采集哪些匿名事件，如何禁用？ | [产品遥测](modules/telemetry.md) |
-| 桌面壳和远程浏览器怎样访问本机 Gateway？ | [Viewer 同源部署](operations/viewer-same-origin.md) |
-| 应用如何构建和发布，SDK 版本如何配套？ | [构建与发布](operations/build-and-release.md) |
+| 服务接缝 | Tools 与 webServer 只依赖 `ctx.univer`（`UniverService`），不直接访问 Gateway、Worker、子进程或本地文件。 |
+| 通信契约 | Client 与 Host 仅通过 `src/shared/wire/` 中的 JSON 可序列化结构交互；Gateway、Worker、Viewer 与 Render Machine 各自独立构建，通过显式协议通信。 |
+| 鉴权边界 | Host 按 DSH 会话文件策略授权工具调用、`/univer-api` 请求及 Viewer 文档首次打开；后续 `/uf` API 与 WebSocket 隧道复用 DSH 连接鉴权，不绑定插件会话 cookie。详见 [Viewer 同源部署](operations/viewer-same-origin.md)。 |
+| 事实来源 | Gateway 持有文档内容、revision 与 worktree 状态的唯一真相；Client 只投影会话事件与 Host 状态，不直接读本地文件或管理 Gateway 进程。 |
 
-文档与代码的同步规则、开发命令及验证范围见 [AGENTS.md](../AGENTS.md)。
+## 文档索引
+
+### 模块设计
+
+| 关注点 | 文档 |
+| --- | --- |
+| 文件授权、会话 API、状态缓存与 Gateway 进程管理 | [Host 服务](modules/host-service.md) |
+| 工具按需披露、审批规则与技能路由覆盖 | [Agent 工具与技能](modules/agent-integration.md) |
+| 回合归约、审阅卡片、实时浮窗、设置与文件树预览 | [Client 预览与审阅](modules/client-preview-and-review.md) |
+| 主线 / worktree / 合入预览、双栏比较、历史与焦点控制 | [Viewer](modules/viewer.md) |
+| 协作栈、`.univer` SQLite 持久化、历史分段、Compare 与 trunk Exchange | [Gateway 与文档状态](modules/gateway.md) |
+| 池化运行时 Worker、一次性 Worker 与 Office 导入导出 | [Unit 内容与 Worker](modules/unit-content.md) |
+| 渲染源装配、Slide 布局检查、SVG 编译、PNG 截图与 PDF 打印 | [渲染与输出](modules/rendering.md) |
+| 内置 SVG 资源检索、下载缓存与导出校验 | [SVG 资源库](modules/resource-library.md) |
+| 匿名产品遥测事件白名单、去重状态与禁用方式 | [产品遥测](modules/telemetry.md) |
+
+### 部署与运维
+
+| 关注点 | 文档 |
+| --- | --- |
+| DSH 同源代理、桌面端 WebSocket 隧道、鉴权与失败模式 | [Viewer 同源部署](operations/viewer-same-origin.md) |
+| 构建产物、SDK 版本同步、原生绑定注入、License 与发布验证 | [构建与发布](operations/build-and-release.md) |
+
+开发命令、分层测试范围与代码规范见 [AGENTS.md](../AGENTS.md)。

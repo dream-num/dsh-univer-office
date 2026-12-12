@@ -1,25 +1,57 @@
 # Agent 工具与技能
 
-DSH 的 Tools Consumer 通过 `ctx.univer` 执行领域操作。Skill Provider 将随包 Markdown 注册到 DSH Skill Registry，模型按需加载工作流。实现入口为[工具插件](../../src/host/tools/plugin.ts)和[技能插件](../../src/host/skills/plugin.ts)。
+Host 通过 `univer-tools`（Tools Consumer）向 DSH 模型注册领域工具，并通过 `univer-skills`（Skill Provider）向 DSH Skill Registry 注册随包 Markdown 技能。端到端 Agent 操作指南维护在 `skills/` 目录，本文只描述工具披露机制、执行审批契约与技能路由规则。
 
-## 工具披露
+## 工具集合与按需披露
 
-这些工具默认不参与模型请求：Tools Consumer 以 `when` 条件注册全部 14 个工具，只有当本会话成功加载过 `activationSkills` 之一（默认是 `skills/` 下全部 12 个内置技能）或当前请求头已携带其中任一工具的声明时，该步才披露并允许调用。Tools Consumer 监听成功的 `skill` 工具结果，以及用户直接调用技能后提交的 `user/message`（`source.kind: skill-invocation`）事件。用户调用路径通过可选的 `agents` 注入取得会话当前 Agent，并验证其持有的 Session 与事件来源一致；Agent 销毁时清理内存标记，监听器随 fiber 卸载。技能加载的标记从下一步加入声明；恢复或分叉的会话由请求头中的既有声明兜底，PTC 请求头只含 `run_code`，因此 PTC 会话在内存标记丢失后需要重新加载技能。`skills: false` 或 `activationSkills: []` 表示无条件披露，保持全部工具常驻。
+插件共注册 14 个 `univer_*` 工具：
 
-## 执行与审批
+- **常驻注册（13 个）**：`univer_new`、`univer_status`、`univer_worktree`、`univer_unit`、`univer_import`、`univer_inspect`、`univer_execute`、`univer_export`、`univer_lint`、`univer_compile_svg`、`univer_print_pdf`、`univer_api`、`univer_resources`。
+- **条件注册（1 个）**：`univer_screenshot` 通过可选子注入 `ctx.inject(['attachments'], ...)` 注册，仅在部署具备 DSH 附件存储服务时对外声明。
 
-每个工具有独立的参数 schema、结果 schema、超时/取消处理和纯 presentation。工具结果必须包含恢复 Client 预览目标所需的结构化文件、worktree 与 unit 标识，并进入 DSH 会话日志。领域失败使用 DSH 可持久化的稳定错误 code，并在模型可见文本中保留 `Error [CODE]`，使 Agent 不必解析自然语言即可选择恢复路径。Client 优先从 `tool/call` 与 `tool/result` 事件恢复目标，不依赖 bash 文本解析。
+### 延迟披露门控（`activationGate`）
 
-`univer_execute` 要求 `code` 与 `codeFile` 中恰有一项包含非空白字符。工具将空字符串和纯空白字符串视为省略，并保留所选代码或路径的原文。
+为避免非 Office 任务支付 14 个工具的 schema token，所有工具共用同一个 `when` 条件，按整个工具集统一披露：
 
-模型用 `univer_new` 创建空文件，通过 `univer_unit` 或 `univer_import` 在显式 draft worktree 中加入 Unit。`univer_status` 提供文件状态与 Unit 标识，`univer_api` 从随包精确版本的 API Reference 查找 Facade 与方法。涉及已有 Unit 的内容操作使用显式 Unit 标识，Provider 按会话文件策略校验各路径的读写权限。各工具契约见[工具定义](../../src/host/tools/definitions)。
+| 条件 | 行为 |
+| --- | --- |
+| 默认（`skills: true` 且 `activationSkills` 非空） | 会话未激活时不进入模型请求；激活后从**下一步**起披露全部已注册 `univer_*` 工具 |
+| `skills: false` 或 `activationSkills: []` | 不附加 `when` 条件，全部工具无条件常驻声明 |
 
-`ready` 表示提交审阅，`reopen` 允许继续修改。模型发起 `merge` 或 `discard` 需要用户明确要求，并由 DSH 的 `tools/pre-execute` 流程审批。文件写入、导出、截图和附件的权限在相应操作边界再次验证。
+满足以下任一条件即视为当前 `Agent` 已激活：
 
-## 技能路由
+1. **模型调用技能**：监听 `tools/result`，当 `skill` 工具调用成功且 `arguments.name` 命中 `activationSkills`（默认包含 `skills/` 下全部 12 个内置技能）时，在内存 `WeakSet<Agent>` 中标记该 Agent。
+2. **用户显式调用技能**：通过可选 `agents` 服务监听 `session/event`，当收到 `user/message` 且 `source.kind === 'skill-invocation'`、名称命中 `activationSkills` 时，查找当前会话 Agent 并核对 `agent.session === session` 后标记。
+3. **会话恢复 / 分叉兜底**：检查 `agent.session.requestHeader()?.tools` 是否已声明任一 `univer_*` 工具。
 
-核心工作流、各 Unit 的创作要求、Embed 与跨 Unit 公式指引由[随包技能](../../skills)维护。工具的执行、取消、超时、结构化结果和卡片展示由工具定义维护。
+边界说明：
 
-DSH 自带的 `dsh-office` provider 以 `BUNDLED_SKILL_RANK` 注册 `office`、`office-docx`、`office-xlsx` 与 `office-pptx`，并把 Office 任务导向 python-docx、openpyxl 与 python-pptx。Skill Registry 只按名字去重，同一层内 rank 小者胜出，不同名技能会并列进入模型目录。因此 Skill Provider 以 `BUNDLED_SKILL_RANK - 1` 注册这四个同名路由 Skill，正文只把任务导向 `univer` 与对应 Unit Skill；`office-render`、`office-recalculate` 与 `office-export-pdf` 不覆盖。插件卸载后 DSH 原有技能自动恢复。
+- 内存标记随 `agent/disposed` 清理，事件监听随所属 fiber 卸载。
+- 当执行器为 PTC 时，请求头只携带 `run_code`，进程重启导致内存标记丢失后需要重新加载任一激活技能。
 
-工具披露、用户主动调用技能及卸载恢复见[激活测试](../../test/integration/skill-activation.test.ts)和[技能注册测试](../../test/integration/skills.test.ts)。
+## 工具执行、错误与审批契约
+
+每个工具定义在 `src/host/tools/definitions/` 中独立维护参数 schema、输出 schema、超时、取消信号与纯展示函数（presentation）：
+
+- **结构化回放身份**：涉及文件操作的工具必须在结构化输出中返回恢复预览目标所需的 `file`、`worktreeId` 与 `unitId`；Client 仅依赖可回放的 `tool/call` / `tool/result` 事件，不解析自由文本或终端输出。
+- **稳定错误码**：`withUniverErrorContent` 将领域失败映射为 DSH 可持久化的稳定错误码，并在模型可见文本中保留 `Error [CODE]` 前缀，使模型无需解析自然语言即可选择恢复路径。
+- **超时预算**：工具超时由 `gatewayStartupTimeoutMs` 叠加对应操作超时构成（读状态、写操作、Unit 内容、截图、PDF 打印分别使用各自配置项；`univer_resources` 使用 `resourceOperationTimeoutMs`）。
+- **`univer_execute` 输入互斥**：`code` 与 `codeFile` 必须恰有一项包含非空白字符；空字符串和纯空白字符串按省略处理，选中的代码或路径保留原文。
+- **终态操作审批**：`univer_worktree` 的 `ready` 与 `reopen` 属于常规 Agent 操作；当 `action` 为 `merge` 或 `discard` 时，`tools/pre-execute` 拦截器返回 `{ kind: 'ask', reason }`，强制交由 DSH 用户审批。
+
+## 技能路由与内置 Office 覆盖
+
+`univer-skills` 以 provider 名称 `univer` 注册 12 个内置技能（均开启 `modelInvocable` 与 `userInvocable`，加载时自动剥离 YAML frontmatter）：
+
+| 分组 | 技能名称 | 注册 Rank | 说明 |
+| --- | --- | --- | --- |
+| Univer 核心与 Unit 技能（8 个） | `univer`、`univer-sheet`、`univer-doc`、`univer-slide`、`univer-base`、`univer-board`、`univer-embed`、`univer-cross-unit-formula` | `BUNDLED_SKILL_RANK` | 维护核心工作流、各 Unit 创作规范、嵌入与跨 Unit 公式指引 |
+| Office 路由技能（4 个） | `office`、`office-docx`、`office-xlsx`、`office-pptx` | `BUNDLED_SKILL_RANK - 1` | 将 Word/Excel/PowerPoint 任务路由至 `univer` 与对应 Unit 技能 |
+
+DSH 内置的 `dsh-office` provider 以 `BUNDLED_SKILL_RANK` 注册同名 `office*` 技能（指向 python-docx、openpyxl、python-pptx）。DSH Skill Registry 在同层内按名字去重并取 rank 较小者，因此上述 4 个路由技能在插件启用期间覆盖 DSH 原生技能；DSH 的 LibreOffice Kit 技能（`office-render`、`office-recalculate`、`office-export-pdf`）保持可见。插件卸载或设置 `skills: false` 后，DSH 原生技能自动恢复。
+
+## 源码与测试入口
+
+- 工具插件与定义：[tools/plugin.ts](../../src/host/tools/plugin.ts)、[tools/definitions/](../../src/host/tools/definitions)、[tools/presentation.ts](../../src/host/tools/presentation.ts)
+- 技能插件与内容：[skills/plugin.ts](../../src/host/skills/plugin.ts)、[skills/](../../skills)
+- 集成测试：[工具激活测试](../../test/integration/skill-activation.test.ts)、[技能注册测试](../../test/integration/skills.test.ts)、[Host 集成测试](../../test/integration/host.test.ts)
