@@ -228,6 +228,18 @@ importers:
       '@univerjs-pro/collaboration-endpoint':
         specifier: 1.7.0-alpha.1
         version: 1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1)
+      '@univerjs-pro/collaboration-exchange-endpoint':
+        specifier: 1.7.0-alpha.1
+        version: 1.7.0-alpha.1(@univerjs-pro/collaboration-exchange-service@1.7.0-alpha.1(@univerjs-pro/collaboration-file-service@1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1))(@univerjs-pro/collaboration-service@1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1))(@univerjs-pro/exchange-node@1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1)(rxjs@7.8.2))(@univerjs/protocol@1.7.0-alpha.1))(@univerjs-pro/collaboration-file-service@1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1))(@univerjs-pro/collaboration-service@1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1))(@univerjs-pro/collaboration-transport-node@1.7.0-alpha.1)(@univerjs/protocol@1.7.0-alpha.1)
+      '@univerjs-pro/collaboration-exchange-service':
+        specifier: 1.7.0-alpha.1
+        version: 1.7.0-alpha.1(@univerjs-pro/collaboration-file-service@1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1))(@univerjs-pro/collaboration-service@1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1))(@univerjs-pro/exchange-node@1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1)(rxjs@7.8.2))(@univerjs/protocol@1.7.0-alpha.1)
+      '@univerjs-pro/collaboration-file-memory':
+        specifier: 1.7.0-alpha.1
+        version: 1.7.0-alpha.1(@univerjs-pro/collaboration-file-service@1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1))
+      '@univerjs-pro/collaboration-file-service':
+        specifier: 1.7.0-alpha.1
+        version: 1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1)
       '@univerjs-pro/collaboration-history-endpoint':
         specifier: 1.7.0-alpha.1
         version: 1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1)(rxjs@7.8.2)
@@ -2957,6 +2969,37 @@ packages:
 
   '@univerjs-pro/collaboration-endpoint@1.7.0-alpha.1':
     resolution: {integrity: sha512-OrlsmXtV7LheOwoI5MCxWkBg6g5hAsKEEYwVmvFhpU4M2lwZfcZfR/7q21WHlk/CbL9wQBwsQ3zWh8zUYTqugw==}
+
+  '@univerjs-pro/collaboration-exchange-endpoint@1.7.0-alpha.1':
+    resolution: {integrity: sha512-ljIM6/PnfB48YM2QeILVfayL4ckoqQGTKz8eXFxv0Vyw77iUofMV3NhKags1VAnS1Sb3765rBGPSHLV7YQs6EQ==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      '@univerjs-pro/collaboration-exchange-service': 1.7.0-alpha.1
+      '@univerjs-pro/collaboration-file-service': 1.7.0-alpha.1
+      '@univerjs-pro/collaboration-service': 1.7.0-alpha.1
+      '@univerjs-pro/collaboration-transport-node': 1.7.0-alpha.1
+      '@univerjs/protocol': 1.7.0-alpha.1
+
+  '@univerjs-pro/collaboration-exchange-service@1.7.0-alpha.1':
+    resolution: {integrity: sha512-YrXXhUI4a4PmnenR66/1kh5xqs5aGJnZ6dixEKwbK05aPftgka2dK5CwpCobKQ8E0vqJ4Z5D/RWOn+SiOR+3Ig==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      '@univerjs-pro/collaboration-file-service': 1.7.0-alpha.1
+      '@univerjs-pro/collaboration-service': 1.7.0-alpha.1
+      '@univerjs-pro/exchange-node': 1.7.0-alpha.1
+      '@univerjs/protocol': 1.7.0-alpha.1
+
+  '@univerjs-pro/collaboration-file-memory@1.7.0-alpha.1':
+    resolution: {integrity: sha512-4K/om7kDNZp66P6CNGrQMvdXTz78wnII5VEDs6XzjseQ1KSKzjC4iVuz515gLBfjAF1lDjCuQW1J4pHgmNjYCA==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      '@univerjs-pro/collaboration-file-service': 1.7.0-alpha.1
+
+  '@univerjs-pro/collaboration-file-service@1.7.0-alpha.1':
+    resolution: {integrity: sha512-sXkGiGAClGUfX4XtwAj/OQuIF+9zSnAFfjNPkRM1OoKme+owMZnnkUaB/1ebeVPoIDnNn5+DEnnffpLMAjQ9wA==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      '@univerjs/protocol': 1.7.0-alpha.1
 
   '@univerjs-pro/collaboration-history-endpoint@1.7.0-alpha.1':
     resolution: {integrity: sha512-6i5uMkxk0eb1WaoWkoiXEHKoPlhkO8MUn2e83AqvHsWFZ8cfV4Dfox3whsf0n+gXsivFzTTL4HwNXtPCxfxtbQ==}
@@ -7471,6 +7514,29 @@ snapshots:
       - bufferutil
       - react
       - utf-8-validate
+
+  '@univerjs-pro/collaboration-exchange-endpoint@1.7.0-alpha.1(@univerjs-pro/collaboration-exchange-service@1.7.0-alpha.1(@univerjs-pro/collaboration-file-service@1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1))(@univerjs-pro/collaboration-service@1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1))(@univerjs-pro/exchange-node@1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1)(rxjs@7.8.2))(@univerjs/protocol@1.7.0-alpha.1))(@univerjs-pro/collaboration-file-service@1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1))(@univerjs-pro/collaboration-service@1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1))(@univerjs-pro/collaboration-transport-node@1.7.0-alpha.1)(@univerjs/protocol@1.7.0-alpha.1)':
+    dependencies:
+      '@univerjs-pro/collaboration-exchange-service': 1.7.0-alpha.1(@univerjs-pro/collaboration-file-service@1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1))(@univerjs-pro/collaboration-service@1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1))(@univerjs-pro/exchange-node@1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1)(rxjs@7.8.2))(@univerjs/protocol@1.7.0-alpha.1)
+      '@univerjs-pro/collaboration-file-service': 1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1)
+      '@univerjs-pro/collaboration-service': 1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1)
+      '@univerjs-pro/collaboration-transport-node': 1.7.0-alpha.1
+      '@univerjs/protocol': 1.7.0-alpha.1
+
+  '@univerjs-pro/collaboration-exchange-service@1.7.0-alpha.1(@univerjs-pro/collaboration-file-service@1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1))(@univerjs-pro/collaboration-service@1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1))(@univerjs-pro/exchange-node@1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1)(rxjs@7.8.2))(@univerjs/protocol@1.7.0-alpha.1)':
+    dependencies:
+      '@univerjs-pro/collaboration-file-service': 1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1)
+      '@univerjs-pro/collaboration-service': 1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1)
+      '@univerjs-pro/exchange-node': 1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1)(rxjs@7.8.2)
+      '@univerjs/protocol': 1.7.0-alpha.1
+
+  '@univerjs-pro/collaboration-file-memory@1.7.0-alpha.1(@univerjs-pro/collaboration-file-service@1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1))':
+    dependencies:
+      '@univerjs-pro/collaboration-file-service': 1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1)
+
+  '@univerjs-pro/collaboration-file-service@1.7.0-alpha.1(@univerjs/protocol@1.7.0-alpha.1)':
+    dependencies:
+      '@univerjs/protocol': 1.7.0-alpha.1
 
   '@univerjs-pro/collaboration-history-endpoint@1.7.0-alpha.1(@univerjs-pro/resources@1.7.0-alpha.1(react@18.3.1)(rxjs@7.8.2))(react@18.3.1)(rxjs@7.8.2)':
     dependencies:

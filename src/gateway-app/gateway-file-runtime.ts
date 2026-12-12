@@ -27,6 +27,7 @@ import {
   type UniverfileWorktreeStore
 } from '@univer/univerfile-sqlite'
 import { univerServerCredentials } from '../shared/univer-license.js'
+import { GatewayExchangeService, exchangeViewer } from './exchange/gateway-exchange-service.ts'
 import { createSdkCollabLogger } from './sdk-logger.js'
 import { GATEWAY_UNIT_RUNTIME } from './sdk-runtime.js'
 export interface GatewayFileRuntimeOptions {
@@ -49,6 +50,7 @@ export class GatewayFileRuntime {
   public readonly upgrade: UniverfileUpgradeOutcome
   public readonly trunkService: UniverCollabService
   public readonly worktreeService: UniverCollabWorktreeService
+  public readonly exchange: GatewayExchangeService
   public readonly historyService: UniverHistoryService
 
   private readonly _univerfile: Univerfile
@@ -100,13 +102,20 @@ export class GatewayFileRuntime {
         ticketStore: this._ticketStore
       })
       this._historyEndpoint = new UniverHistoryEndpoint(this.historyService)
+      this.exchange = new GatewayExchangeService(this)
       this._transport = createNodeTransport()
 
       this._transport.use(async (context, next) => {
-        context.userID = headerValue(context.incomingMessage.headers['x-user-id'])
+        if (context.incomingMessage.url?.startsWith('/universer-api/exchange/')) {
+          context.userID = exchangeViewer.userID
+          context.response.setHeader('cache-control', 'private, no-store')
+        } else {
+          context.userID = headerValue(context.incomingMessage.headers['x-user-id'])
+        }
         context.customData.gateway = { userId: context.userID }
         await next()
       })
+      this._transport.register(this.exchange.endpoint)
       this._transport.register(this._historyEndpoint)
       this._transport.register(
         trackEndpointConnections(this._worktreeEndpoint, this._connectionIds)
@@ -164,6 +173,7 @@ export class GatewayFileRuntime {
     if (this._disposed) return
     this._disposed = true
     await this._transport.dispose()
+    await this.exchange.dispose()
     await this.historyService.dispose()
     await this.worktreeService.dispose()
     await this.trunkService.dispose()
