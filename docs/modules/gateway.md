@@ -1,45 +1,63 @@
 # Gateway 与文档状态
 
-Gateway 在独立的 Node 进程中提供文件、worktree、Unit 和协作服务，确认写入结果及 revision。Host 负责其[进程生命周期](host-service.md)，浏览器通过[同源代理](../operations/viewer-same-origin.md)访问。实现入口为[Gateway 应用](../../src/gateway-app)和[协作服务](../../src/gateway-app/collab-service.ts)。
+Gateway 在独立的 Node 进程中运行，持有 `.univer` 文件、worktree、Unit 协作与历史记录的唯一真相。进程启停由 [Host 服务](host-service.md)管理，浏览器通过[同源代理](../operations/viewer-same-origin.md)访问。
 
-## Worktree 与协作
+## 协作运行时与协议栈
 
-Agent 在 draft 中写入，ready 可审阅并可 reopen 回到 draft。merged 与 discarded 为终态。Unit 创建与移除经过 worktree 控制端点，结构变化通过生命周期事件通知客户端。
+每个打开的 `.univer` 文件由一个 `GatewayFileRuntime` 封装完整的 Collaboration SDK 栈：
 
-Gateway 通过 SDK `register(router)` 注册 HTTP/WebSocket Endpoint，连接跟踪保留路由参数，并在打开失败或关闭时释放记录。Worktree Unit 删除保留应用现有流程；SDK 的可撤销移除接口 `setUnitRemoved` 在本地 Adapter 中明确返回 `INVALID_REQUEST`，不写入移除状态或改变文件格式。Gateway 为 SDK collaboration service 注入 `ILogger`：warn/error 始终写入 Gateway stderr，debug/info 仅在 `UNIVER_DSH_GATEWAY_DEBUG=1` 时输出；SDK 内部失败若没有该 logger 只会表现为不可诊断的通用 500。
+- **SDK 服务组合**：在共享的 `@univer/univerfile-sqlite` 连接上实例化 `UniverCollabService`（trunk）、`UniverCollabWorktreeService`、`UniverHistoryService` 与 `GatewayExchangeService`，通过 `createNodeTransport()` 注册对应的 HTTP/WebSocket Endpoint，并跟踪活跃连接以在打开失败或关闭时清理记录。
+- **Worktree 生命周期**：写入在 `draft` 中执行，`ready` 开放审阅并可 `reopen` 回到 `draft`，`merged` 与 `discarded` 为终态。Unit 创建与删除通过 worktree 控制端点处理，结构变化通过生命周期事件推送至订阅客户端。本地文件不支持 SDK 可撤销移除接口 `setUnitRemoved`，Adapter 明确返回 `INVALID_REQUEST`。
+- **进程内运行模式**：Gateway 内所有 SDK runtime owner（trunk、worktree、Unit Snapshot Materializer 与 Exchange）统一配置 `GATEWAY_UNIT_RUNTIME = { execution: { mode: 'in-process' } }`。Gateway 以单文件 CJS 交付，打包产物旁不存在 SDK 默认 worker 线程所需的 `unit-runtime-worker.cjs`，且按请求创建的 materializer 在进程内运行可避免重复创建和销毁 worker 池。
+- **结构化日志**：[sdk-logger.ts](../../src/gateway-app/sdk-logger.ts) 向 SDK 注入 `ILogger`，`warn`/`error` 始终写入 Gateway stderr，`debug`/`info` 仅在环境变量 `UNIVER_DSH_GATEWAY_DEBUG=1` 时输出，避免 SDK 内部异常退化为无诊断信息的通用 `500`。
 
-数据库 Adapter 遵循 SDK 的快照读取契约（`getChangesets`/`getDraftChangesets` 返回裸 changeset 数组，`null` 表示 Unit 不存在）。
+## 持久化、格式升级与历史存储
 
-所有 payload 列（Adapter 与迁移）共用 `packages/univerfile-sqlite/src/codec/stored-json.ts`：二进制字段编码为与 SDK SQLite Adapter 相同标记的 base64，并在 JSON replacer 中读取 `toJSON` 之前的原值：SDK 的 Rust 物化把 Sheet block 的 `data` 作为 Node `Buffer` 交给 `saveSnapshot`，而 `Buffer#toJSON` 会先于 replacer 把它变成普通对象。
+Gateway 通过 `@univer/univerfile-sqlite` 的 `openUniverfile()` 打开或新建 `.univer` 文件，获得共享同一 SQLite 连接的 `trunk`、`worktree`、`history` 与 `assets` 四个 store。包的完整 API 与目录分层见 [SQLite 包文档](../../packages/univerfile-sqlite/README.zh-CN.md)。
 
-Gateway 中的 Collaboration SDK runtime（trunk Service、Worktree Service、Unit Snapshot Materializer 与 `createUnitRuntime`）统一使用 `execution: { mode: 'in-process' }`。SDK 1.0.4 起默认改为 worker thread，并从 SDK 模块旁加载 `unit-runtime-worker.cjs`；Gateway 打包为单个 CJS，运行时旁边没有该文件，而且按请求创建的 materializer 会为每次调用启动和销毁整个 worker 池。
+### 存储与编解码约束
 
-## 持久化与历史
+- **驱动与连接关闭**：使用 Node 内置 `node:sqlite`。关闭连接时先 finalize 全部预处理语句再释放文件句柄，使升级流程可在同一进程内关闭候选库并直接替换原文件（包括 Windows 平台）。Node 22/24 首次加载 `node:sqlite` 时向 stderr 输出的 `ExperimentalWarning` 不影响功能，保持默认不屏蔽。
+- **二进制 JSON 编码**：所有 payload 列共用 `packages/univerfile-sqlite/src/codec/stored-json.ts`，将二进制字段编码为带标记的 base64，并在 JSON replacer 中读取 `toJSON()` 之前的原始值（防止 Node `Buffer#toJSON()` 将 Sheet block 的 `data` 提前转为普通对象）。
+- **Changeset 读取契约**：Adapter 的 `getChangesets` / `getDraftChangesets` 返回裸 changeset 数组，Unit 不存在时返回 `null`。
 
-Gateway 还为 trunk revision 组合 Collaboration SDK History Service 与 Endpoint。Gateway 自己在共享 `.univer` connection 上实现 History database adapter。`history@2` 不再按 revision 派生：每个 Unit 的每个分段保存一条**分段起始**记录（主键 `(unit_id, start_revision)`），`endRevision` 由下一段的起始 revision 计算、不入库，列表按 `startRevision` 降序并以排他的 `beforeRevision` 分页，`hasMore` 只表示页下方仍存在匹配记录。SDK 1.0.0 移除了旧的逐 revision History 读取与重建 API，因此文件 runtime 启动时不再 reconcile 到 trunk head，SDK transport 直接开放。Viewer 为 trunk 的 Sheet、Doc、Slide、Base 与 Board 分别注册官方 History UI；只读审阅可检查历史但不能恢复，可编辑 trunk 视图可显式恢复，worktree 与 merge preview 不呈现历史入口。
+### 格式识别与原地升级
 
-Gateway 通过 `@univer/univerfile-sqlite` 的 `openUniverfile()` 打开或新建 `.univer`，得到共用一个连接的 `trunk`、`worktree`、`history`、`assets` 四个 store：前三个满足对应的 SDK 持久化契约并附带 Gateway 需要的查询，`assets` 保存内容寻址的嵌入资产；package 的接口、行为约定和目录职责见 [SQLite 包文档](../../packages/univerfile-sqlite/README.zh-CN.md)。`.univer` 的整体格式由组件版本表与必要表结构共同识别；当前格式为 v3，对应 core=2、worktree=3、assets=1、history=2。v0 为旧表布局，v1/v2 对应升级前的组件组合；未知版本和混合组件组合拒绝打开。正常打开已有文件必须先通过统一升级入口，再构造当前 Adapter。
+`.univer` 格式由组件版本表与必要表结构共同判定，当前格式为 **v3**（`core=2`、`worktree=3`、`assets=1`、`history=2`）。未知组件版本或混合组合拒绝打开。打开旧格式文件时统一经过升级流程：
 
-升级对原文件加锁并备份，在同目录候选文件中完成转换、时间规范化、清理和完整性验证，确认源文件哈希未变后才替换原文件；失败清理候选文件，原文件与备份保持不变。再次打开同一份未变化的文件时复用已有的相同字节备份，不会再写一份新备份。持久化使用 Node 内置的 `node:sqlite`：关闭连接时先 finalize 该连接上的全部语句，再释放文件句柄，因此升级在同一进程内关闭候选连接后直接替换原文件，Windows 上也不需要 helper 进程。替换遇到 `EPERM`、`EBUSY`、`EACCES` 时短暂退避重试，覆盖杀毒或索引服务临时占用文件的情况。Node 22/24 首次加载 `node:sqlite` 时会在 Gateway stderr 打印一条 `ExperimentalWarning`，不影响功能，不做屏蔽。
+1. 在原文件旁加 `.upgrade.lock` 锁并写入字节一致的备份（同一未变更文件重复打开时复用已有备份）。
+2. 在同目录候选文件中按 `Core → Worktree → History` 顺序转换、规范化时间并完成完整性校验；当前 schema 仅定义在 `schema/v3.ts`，由 `schema/install.ts` 建表，Adapter 假定 schema 已就绪。
+3. 核对源文件哈希未变化后替换原文件；遇到 `EPERM`、`EBUSY`、`EACCES` 时短暂退避重试以应对索引或杀毒软件短暂占用。替换前任意失败都会清理候选文件，保留原文件与备份不变。
 
-v2→v3 内部按 Core → Worktree → History 转换，前两步读取旧 History 创建信息后才能移除旧表；转换代码归属 `upgrade/`；当前结构（表、索引与组件版本）只在 `schema/v3.ts` 定义，新建文件和升级候选通过 `schema/install.ts` 建表，打开时由格式识别统一校验，Adapter 假定 schema 已就绪，不再建表或校验。
+### 历史分段与时间语义
 
-Unit 与 Worktree Unit 的创建身份取自 SDK 的 `creatorID`/`createdAt`，trunk 接入的 Worktree Unit 继承其创建信息；旧记录缺失创建者时使用 `anonymous`，时间优先保留文件内已有信息。新提交的 changeset 由 Adapter 写入服务器提交时间，payload 的 `createTime` 使用 Unix 秒，数据库时间列使用 Unix 毫秒；迁移同步规范化旧 payload，History 读取无需猜测单位。History 迁移保留旧分段边界，并与 SDK 官方迁移有意不同：缺失的 revision 2 起点会补齐，超过 Core head 的起点会丢弃，某个 Unit 的旧 History 无法转换时只清空该 Unit 的 History，不让整个升级失败。
+- **`history@2` 存储模型**：按 Unit 的分段起始记录存储（主键 `(unit_id, start_revision)`），`endRevision` 由下一段起点推导而不入库；分页按 `startRevision` 降序并以排他 `beforeRevision` 推进，`hasMore` 仅表示页后仍有匹配记录。
+- **身份与时间单位**：Unit 与 Worktree Unit 继承 SDK 的 `creatorID`/`createdAt`（缺失创建者时记为 `anonymous`）。新提交 changeset 写入服务器时间：payload 内 `createTime` 使用 Unix 秒，数据库时间列使用 Unix 毫秒，升级时同步规范化旧数据。
+- **历史迁移容错**：v2→v3 迁移保留旧分段边界，补齐缺失的 revision 2 起点并丢弃超过 Core head 的起点；若单个 Unit 的旧历史无法转换，仅清空该 Unit 历史，不阻断整体文件升级。
 
-## Compare 与合入预览
+## 固定版本 Compare 与合入预览
 
-worktree Compare 由 Gateway 创建有界的固定比较会话：右侧始终是路由指定的 draft 或 ready worktree，左侧默认是 trunk，也可选择同一文件中的另一个活跃 worktree。会话在创建时固定两侧 Unit heads，并为每个 Unit 记录 paired、left-only 或 right-only；后续读取只从这些固定 revision 物化最终 snapshot 与 changeset，不随 live head 漂移。Gateway 使用同版本 Univer Pro History 计算产品语义差异，并通过 `/diff` 返回带版本号、分页、筛选、稳定实体身份与产品定位信息的 JSON；新增或删除的整 Unit 使用镜像空侧的 snapshot 比较。任一 live head 变化只把结果标记为 stale，Viewer 必须由用户显式刷新以创建新会话。
+### 固定版本 Compare
 
-merge preview 只对 `ready` worktree 开放。Gateway 调用 Collaboration SDK `evaluateWorktreeUnitMerge`：主干已前进且 OT 成功时，返回把冻结 draft mutations 变到当前 trunk head 后的静态 snapshot；主干未前进，或 Unit 是 worktree 内新建时，改为物化该 worktree head。冲突、已合入和已删除的 Unit 返回错误，不用草稿冒充合并结果。HTTP 返回完整 snapshot；其中的 Sheet blocks 一并返回，Sheet 与 Base 会带上，Doc、Slide、Board 省略。Viewer 只还原引擎数据，并在 Sheet 加载后计算公式。计算超时或触发失败时仍展示已物化的 snapshot，不解析或重放协同 mutation。
+- **会话边界**：Compare 会话以路由指定的 `draft` 或 `ready` worktree 为右侧，左侧默认为主线（或同一文件内另一个活跃 worktree）。
+- **快照锁定**：会话创建时固定两侧全部 Unit 的 head revision，并标记每个 Unit 为 `paired`、`left-only` 或 `right-only`；后续读取严格从固定 revision 物化 snapshot 与 changeset（新增或删除的整 Unit 与镜像空侧比较）。
+- **语义差异与过期提示**：Gateway 使用同版本 Univer Pro History 计算产品语义差异，通过 `/diff` 返回带版本号、分页、筛选、稳定实体身份与定位信息的 JSON。任一侧 live head 变更仅将会话标记为 `stale`，由用户在 Viewer 中显式刷新创建新会话。
 
-固定版本与刷新语义由[比较集成测试](../../test/integration/worktree-comparison.test.ts)覆盖，双栏定位见 [Viewer](viewer.md)。
+### 合入预览（Merge Preview）
 
-## Viewer 的 Office 交换
+- 仅对 `ready` worktree 开放。Gateway 调用 Collaboration SDK 的 `evaluateWorktreeUnitMerge`：主线已前进且 OT 成功时，返回将冻结草稿变更变换到当前 trunk head 后的静态 snapshot；主线未前进或 Unit 为 worktree 新建时，直接物化该 worktree head。
+- 冲突、已合入或已删除的 Unit 返回错误，不以草稿替代合并结果。HTTP 响应返回完整 snapshot；Sheet 与 Base 随响应携带 Sheet blocks，Doc、Slide 与 Board 省略。
 
-Viewer Ribbon 的交互式导入导出只开放在 trunk。每个文件的 SDK Transport 注册 `UniverExchangeEndpoint`，由 `UniverExchangeService` 处理按 Unit 类型发起的转换和任务查询。Gateway 适配 `source=1` 上传、签名链接和下载。导入时直接用转换生成的 snapshot 创建 trunk Unit，创建成功后发布 `unit_added`。导出时由 SDK 物化 trunk head。
+## Viewer 的主线 Office 交换
 
-SDK 1.2.0 起 exchange-client 系列包只保留服务与 Facade，不再提供导入导出 UI；`render-preset/import-export` 按 Unit 类型保存 univer-pro `v1.2.0` 示例插件 `custom-import-export`（Sheet、Doc、Slide 的 Ribbon“文件”菜单与 Base 工具栏按钮），仅在传入 `exchangeClientConfig` 时注册在对应 exchange-client 插件之后。
+Viewer Ribbon 的交互式导入导出仅对主线开放：
 
-临时文件由每个文件 runtime 的内存 File Service 管理。嵌入资源使用 `source=3`，持久化在当前文件中。只有从已存储的 trunk Unit 发起的导出可以读取该 Unit 的嵌入资源。上传的 JSON 快照没有本地资源或在线附件的读取权限。
+- **Endpoint 与上传下载**：`GatewayExchangeService` 将 `UniverExchangeEndpoint` 挂载至文件 runtime 的 SDK Transport，并适配 `source=1`（`FileSource.HttpImport`）上传（支持 `flate` 原始流解压与字节数校验）、签名链接与下载。
+- **导入与导出**：导入后直接以转换生成的 snapshot 创建 trunk Unit（保留快照中的 `unitID`），成功后发布 `unit_added` 事件；导出时由 SDK 物化 trunk head。DOCX 导入支持 `options.doc.docType`，默认 `traditional` 保留页面几何，`modern` 为无分页布局。
+- **资产访问边界**：临时交换文件由文件 runtime 的内存 File Service 托管；嵌入资源使用 `source=3` 持久化在 `.univer` 文件中。仅从已存储 trunk Unit 发起的导出可读取该 Unit 所属的嵌入资源，直接上传的 JSON 快照不具备本地资源或在线附件读取权限。
 
-DOCX 导入支持 `options.doc.docType`。Viewer 沿用当前文档的模式，缺省时选择 `traditional` 保留页面几何。`modern` 使用无分页布局。
+## 源码与测试入口
+
+- Gateway 服务与路由：[server.ts](../../src/gateway-app/server.ts)、[gateway-file-runtime.ts](../../src/gateway-app/gateway-file-runtime.ts)、[transport/http.ts](../../src/gateway-app/transport/http.ts)、[collab-service.ts](../../src/gateway-app/collab-service.ts)
+- Exchange 与日志：[exchange/gateway-exchange-service.ts](../../src/gateway-app/exchange/gateway-exchange-service.ts)、[sdk-logger.ts](../../src/gateway-app/sdk-logger.ts)、[sdk-runtime.ts](../../src/gateway-app/sdk-runtime.ts)
+- 测试：[SQLite 与 Gateway 单元测试](../../test/unit/gateway-univerfile.test.ts)、[比较集成测试](../../test/integration/worktree-comparison.test.ts)、[格式往返测试](../../test/integration/exchange.test.ts)

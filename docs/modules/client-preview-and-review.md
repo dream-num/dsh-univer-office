@@ -1,133 +1,86 @@
 # Client 预览与审阅
 
-DSH Client 在文件树、会话审阅卡片和实时浮窗中嵌入 Viewer。Client 根据工具事件选择要展示的目标，根据 Host 返回的当前文件状态显示页面。页面内的编辑、版本导航和比较由 [Viewer](viewer.md) 负责。
+DSH Client 通过三个前端入口嵌入 Viewer：回合尾部审阅卡片、实时浮窗与文件树按需预览。Client 只投影可回放的会话事件与 Host 返回的权威 `FileState`，不直接读写本地文件、不持有 worktree 真相，也不管理 Gateway 进程。HTTP 请求统一收口在 `src/client/api/`，轮询与变更封装在 hooks 中。
 
-## 会话事实与当前状态
+## 会话事件投影与状态查询
 
-[univerTurnDefinition](../../src/client/conversation/univer-turn-definition.ts) 消费 `turn/start`、`tool/call` 和 `tool/result`，按 callId 配对调用与结果，按文件保存有序的操作、执行阶段及文件、worktree、Unit 标识。失败结果保留在回合记录中，成功结果参与 outcome 归约。
+- **事件归约**：[univerTurnDefinition](../../src/client/conversation/univer-turn-definition.ts) 消费 `turn/start`、`tool/call` 与 `tool/result`，按 `callId` 配对工具调用与结果，并按文件路径汇总该回合的操作序列、执行阶段（`pending` / `succeeded` / `failed`）及 `worktreeId` / `unitId`。失败调用保留在记录中，仅成功结果参与回合 outcome 归约。
+- **权威状态查询**：[useUniverStates](../../src/client/hooks/use-univer-state.ts) 向 `/univer-api/state` 查询文件的 `FileState`（含当前 worktree 状态、changed Units 与已附加 `sessionId` 的不透明 Viewer URL）。历史回合记录与当前实时状态分别维护。
 
-[PreviewCard](../../src/client/components/preview-card.tsx) 读取所属回合的操作，从 [useUniverStates](../../src/client/hooks/use-univer-state.ts) 查询会话工作区中的 `FileState`。它提供当前 worktree 状态、changed Units 和授权后的 Viewer URL。实时状态与历史回合记录分别维护。HTTP 集中在 Client API 层，组件使用 hooks 查询或变更状态。
+### 回合目标归约规则
 
-## 回合如何选择展示目标
+对同一回合、同一文件的成功操作按顺序归约出 `{ primaryWorktreeId, lifecycle, preferredUnitId, changedContent }`：
 
-同一 worktree 的成功生命周期操作按发生顺序转换：
+| 操作类型 | 涉及工具 | 归约规则 |
+| --- | --- | --- |
+| 新建文件 | `univer_new` | 进入 `trunk`，清空 `primaryWorktreeId`，标记 `changedContent` |
+| Worktree 生命周期 | `univer_worktree`（`create` / `reopen` / `ready` / `merge` / `discard`） | `create`/`reopen` → `draft`；`ready` → `ready`；`merge` → `merged`；`discard` → `discarded`。只有后续成功的生命周期操作可改写已有生命周期结论 |
+| 内容写入 | `univer_execute`、`univer_import`、`univer_unit`（`create`/`remove`）、`univer_compile_svg` | 标记 `changedContent`；若当前处于 `unchanged`/`trunk`/`draft`，绑定该操作的显式 worktree 并进入 `draft`，不覆盖已形成的 `ready`/`merged`/`discarded` 结论 |
+| 只读操作 | `univer_status`、`univer_inspect`、`univer_export`、`univer_lint`、`univer_screenshot`、`univer_print_pdf` | 不改变生命周期；若尚无 `primaryWorktreeId`，首个带显式 `worktreeId` 的成功读取成为目标，否则指向主线 |
 
-| 操作 | Turn outcome |
+任何成功操作只要携带非空 `unitId`，都会更新 `preferredUnitId`。渲染前，Host 返回的权威 worktree 状态仍会校准投影结果（例如投影为 `draft` 但 Host 已转为 `ready` 时展示 merge preview）。
+
+## 回合审阅卡片（`PreviewCard`）
+
+插件通过 `conversation.chat.turnTail` slot 为每个 `Turn + file` 渲染一张统一卡片：
+
+- **布局契约**：Header 展示文件名、worktree 名称、完整路径、状态、全屏与折叠控件；Body 展示 changed Unit chips 与嵌入 Viewer（默认折叠左侧边栏，桌面端展开高度约 `650px`）。不添加外部操作摘要或底部 action footer，提交、丢弃与合入均通过 Viewer 内置按钮完成。
+- **目标映射**：
+
+| 投影 scope / 权威状态 | 展示内容 |
 | --- | --- |
-| `worktree create` | 选择返回的 worktree，进入 `draft` |
-| `worktree reopen` | 选择该 worktree，进入 `draft` |
-| `worktree ready` | 选择该 worktree，进入 `ready` |
-| `worktree merge` | 记录该 worktree 已合入，展示 Trunk |
-| `worktree discard` | 记录该 worktree 已丢弃，展示 Trunk |
+| `trunk` / `merged` / `discarded` | 当前主线完整 Viewer（终态 worktree 保留在所属回合，展示主线） |
+| `draft` | 对应 worktree 页面 |
+| `ready` | 对应 merge preview 页面 |
+| 加载中 / worktree 不可用 | 同一卡片容器内的加载或不可用占位状态 |
 
-只有后续成功的生命周期操作可以改变已有生命周期结论。
+- **错误与临时文件抑制**：状态查询失败不得回退旧卡片。收到 `SESSION_SCOPE_DENIED` 时撤下旧 Viewer 并提示在授权会话中打开；暂时性网络错误保留已挂载的 Viewer（未挂载时显示错误），待下次轮询恢复。若 Host 返回结构化 `INVALID_FILE_PATH` 确认文件已不存在（例如临时 `.univer` 被删除），直接不渲染卡片。
+- **并发 Viewer 数量控制**：每个挂载的 Viewer 都是独立协作客户端，多实例同时连接同一文件会导致重复光标、revision 增长和输入法预输入被打断。因此卡片遵循以下折叠策略：
+  1. 仅会话中**最近一个产生 Univer 卡片的回合**默认展开（不含 Univer 文件的普通对话回合不影响该判定）；更早回合默认为历史卡片并折叠。
+  2. 折叠时不挂载 Viewer iframe，展开时加载、再次折叠时卸载。
+  3. 卡片退化为历史卡片时自动折叠，但**处于全屏状态**或**用户手动展开**的历史卡片保持展开。历史卡片展开后呈现的是当前文件状态，而非历史静态快照。
+- **非重载全屏**：卡片日常渲染为文档流中的非模态 `<dialog>`，全屏时调用 `showModal()` 提升至浏览器 top layer，不迁移 DOM 也不重载 iframe，原位置保留等高占位。`Esc` 同时监听 Host 与同源 Viewer，已被 Viewer 内部消费的按键不触发退出全屏。
 
-### 内容写入
+## 实时浮窗（`UniverDock`）
 
-以下操作选择其显式 worktree、标记内容发生变化，并记录优先 Unit；它们不覆盖已经成功产生的 `ready`、`merged` 或 `discarded` 结论：
+`UniverDock` 挂载在 `conversation.input.dock` slot，按 `sessionId` 作为 key 隔离会话状态，仅在会话运行且实时预览偏好开启时显示浮窗与轮询：
 
-- `univer_execute`；
-- `univer_import`；
-- `univer_unit create/remove`；
-- `univer_compile_svg`。
+- **触发规则**：`univer_new`、`univer_worktree`（`create`/`reopen`/`ready`）以及所有内容写入操作（`univer_execute`、`univer_import`、`univer_unit create/remove`、`univer_compile_svg`）会主动拉起或原位更新对应文件的浮窗。所有只读操作不拉起浮窗；`merge` 与 `discard` 不拉起已关闭浮窗，并在 Host 确认终态后关闭已打开的浮窗。
+- **容量与展示**：同一文件共用一个浮窗，最多同时打开 `3` 个文件（`MAX_WINDOWS = 3`，最小化仍占名额，满额时跳过新文件）。浮窗为 Viewer 附加展示参数 `surface=floating` 以隐藏编辑 Ribbon；最小化时标题栏收紧，展开后恢复原尺寸或最大化状态。
+- **跨回合延续**：上一回合结束时保留打开意图，下一回合启动后按权威状态校正：`draft`/`ready` 继续展示；`merged`/`discarded`、路径无效或目标 worktree 消失时关闭并释放名额；临时查询失败保留意图等待重试；`univer_new` 拉起的 Trunk 浮窗在后续创建 worktree 时原位升级。历史回合触发的目标须经 Host 确认存在后再展示，当前回合进行中的 `univer_new` 可先显示加载态。
+- **会话级关闭记忆**：点击浮窗 `×` 关闭该文件并释放名额，同时将解析后的文件路径记入内存 `dismissedFiles`（按 `sessionId` 隔离）。本会话后续对该文件任意 worktree 的修改不再自动拉起浮窗，不影响其他文件及审阅卡片；Client 重启后清空。
 
-Host 返回的最终 worktree 状态仍可校准投影预期。例如投影选择了一个 worktree，而 Host 已返回 `ready`，卡片应展示 merge preview。
+## 插件设置与文件树按需预览
 
-### 读取操作
+### 偏好设置（`UniverPreferences`）
 
-`univer_status`、检查、导出、布局检查、截图及 PDF 打印均为读取操作。只有读取时，第一个成功读取中明确指定的 worktree 成为展示目标；都未指定时展示主线。一次成功读取可以更新优先展示的 Unit。例如 `ready → inspect → status` 仍指向 ready worktree，Host 当前状态决定实际页面。
+Host 从根插件 `Config` 的两个 `volatile` 字段派生配置表单，Client 通过可选子注入 `ctx.inject(['configForms'], ...)` 读取 [cordis.patch.yml](../../cordis.patch.yml) 中 id 为 `univer` 的条目，并在 `plugins.bundle.config` 展示设置卡片：
 
-## 审阅卡片
+| 设置项 | 默认值 | 作用 |
+| --- | --- | --- |
+| `autoOpenLivePreview` | `true` | 控制实时浮窗及其轮询 |
+| `conversationReviewCards` | `true` | 控制回合尾部审阅卡片渲染 |
 
-每个 `Turn + file` 渲染一张统一卡片。卡片沿用当前审阅卡片布局：
+两项偏好彼此独立，均不影响文件树按需预览。设置加载中（`loading`）时偏好投影为关闭，防止被禁用的表面闪烁；若 `configForms` 服务缺席或设置文档加载失败，则回退为默认开启，不阻塞核心功能。设置表单按字段累计草稿并一次保存，写入失败时保留草稿供重试。
 
-- header 中显示文件名、worktree 名称、完整文件路径、状态、全屏和折叠控制；
-- body 中显示 changed Unit chips 和完整 Univer Viewer；
-- 不增加外部操作摘要、scope chips 或底部 action footer；
-- 提交、丢弃和合入操作全部使用 Univer Viewer 内置按钮。
+### 文件树按需预览与宿主双路径
 
-Viewer 选择由投影 scope 与权威状态共同决定：
+文件树入口不依赖 Agent 工具事件，直接将 `.univer` 资源地址交由 Viewer 渲染。DSH 右侧栏按**档位（`extension` > `builtin` > `fallback`）→ 模式字符串长度 → 注册顺序**认领地址，因此插件按可选服务同时适配两种宿主形态，任一时刻只有一条路径生效：
 
-| scope / 权威状态 | Viewer |
-| --- | --- |
-| Trunk | 当前版本 |
-| `draft` | worktree 页面 |
-| `ready` | merge preview 页面 |
-| `merged` | 合入后的当前版本 |
-| `discarded` | 未受该修改影响的当前版本 |
-| 加载中 | 同一卡片布局内的加载状态 |
-| worktree 不可用 | 同一卡片布局内的不可用状态 |
+| 宿主形态 | 注入服务 | 注册方式 |
+| --- | --- | --- |
+| DSH 原生右侧栏 | `sidebarRightTabs` | 注册自有 tab 类型（`priority: 'extension'`、`patterns: ['*.univer']`、`canOpen` 仅接受 `session` 作用域地址），正文注册在 `sidebar.right.pane.tab` |
+| 安装 `dsh-better-sidebar` | `betterSidebar` | 该插件以同档更长模式 `dsh-resource://file/**` 接管文件地址，本插件向其注册 `.univer` 文件预览器（`fetchStrategy: 'none'`），避免 `.univer` 二进制容器落入通用文本预览或下载面板 |
 
-状态加载失败时不得回退旧卡片。卡片、实时浮窗与文件侧栏共用文件查询诊断。Host 返回 `SESSION_SCOPE_DENIED` 时撤下旧 Viewer，提示在有权限的会话中打开；网络暂时中断时保留已挂载的 Viewer，没有 Viewer 时显示错误。下一次文件轮询成功后恢复预览。若 Host 以结构化 `INVALID_FILE_PATH` 明确确认文件已不存在，则不渲染卡片。这覆盖 Agent 在同一 Turn 中创建临时 `.univer`、完成排查后再通过 Bash 删除的场景，避免留下永久加载卡片。历史 Turn 也使用同一组件和布局，其 worktree 状态可由当前 `FileState` 校准。历史卡片展开后，Viewer 表达的是当前状态，不能表述为历史内容快照。
+两条路径共享同一预览正文组件 [UniverPreviewBody](../../src/client/components/univer-preview-body.tsx)，复用 `FileState` 轮询并以主线 URL 打开完整 Viewer，由 Viewer 内部处理版本切换与 worktree 审阅。
 
-### 默认展开与全屏
+### Gateway 状态恢复诊断
 
-每个挂载的 Viewer 都是一个独立的协作客户端。同一页面里多个 Viewer 连接同一文件时，会出现多个协作光标、修订号暴涨，以及拼音输入的预输入被打断后写进正文。因此卡片按以下规则控制 Viewer 的数量：
+卡片、浮窗与文件树预览共用诊断逻辑：仅当文件查询返回 `GATEWAY_UNAVAILABLE` 或文件状态标记 Gateway 未运行时，才查询 `/univer-api/status`；确认停止或失败后展示启动按钮，诊断期间每 2 秒复查一次，待 Viewer 恢复或组件卸载时停止轮询。
 
-- 只有会话中最近一个渲染卡片的 Turn，其卡片默认展开；更早 Turn 的卡片都是历史卡片，默认折叠。没有 Univer 文件的 Turn（例如纯对话）不参与比较，因此不会让已展开的卡片折叠。
-- 折叠的卡片不挂载 Viewer iframe，展开时才加载，再次折叠时卸载。重新展开会重新加载 Viewer。
-- 卡片在用户眼前变成历史卡片时自动折叠；全屏中的卡片例外，保持展开，避免用户正在阅读的 Viewer 被卸载。用户手动展开的历史卡片保持展开，直到用户自己折叠。
-- 同一 Turn 内同一文件只有一张卡片，所以默认状态下每个文件最多只有一个 Viewer，且数量不随对话轮次增长。用户手动展开多张历史卡片时，同一文件仍可能同时存在多个 Viewer，当前不做限制。
+## 源码与测试入口
 
-审阅卡片平时使用文档流中的非模态 dialog，全屏时通过 `showModal()` 进入浏览器 top layer，避免对话祖先的 containment、transform 或裁剪限制。切换不迁移 DOM 或重载 Viewer iframe，原位置保留等高占位；退出或卸载时撤销模态状态与键盘监听。Esc 同时监听 Host 与同源 Viewer，已被 Viewer 消费的按键不用于退出全屏。
-
-桌面端展开的卡片默认高度约 650px。文件路径、文件名、worktree、状态和全屏控件位于 header，嵌入页面默认折叠左侧边栏；全屏期间可用 Esc 退出。终态 worktree 保留在所属回合，展示主线完整页面。
-
-## 实时浮窗
-
-浮窗只在以下当前 Turn 操作出现时主动拉起：
-
-- `univer_new`：立即为文件拉起浮窗；创建完成后展示 Trunk，执行期间展示同一浮窗的加载状态；
-- `univer_worktree create`：成功取得 `worktreeId` 后展示 draft worktree；
-- `univer_worktree reopen`：展示 draft worktree；
-- `univer_execute`；
-- `univer_import`；
-- `univer_unit create/remove`；
-- `univer_compile_svg`；
-- `univer_worktree ready`：展示或切换到 merge preview。
-
-以下操作不主动拉起已关闭或尚未出现的浮窗：
-
-- `univer_status`；
-- `univer_inspect`；
-- `univer_lint`；
-- `univer_export`。
-
-`merge` 与 `discard` 不主动拉起已关闭浮窗。若对应浮窗原本打开，则在 Host 确认终态后关闭。
-
-### 关闭与跨回合延续的交互约定
-
-上一轮结束时浮窗可以停止渲染，但保留打开意图。下一轮开始后重新查询对应文件状态：
-
-- `draft` 或 `ready` worktree 继续打开；
-- `merged` 或 `discarded` worktree 清除打开意图，不再出现；
-- Host 报告文件路径无效，或最新文件状态中已没有目标 worktree 时，关闭对应浮窗并释放名额。同一路径后续有新的有效修改时可重新开窗；
-- 查询暂时失败时保留打开意图并等待重试，不能把失败当作终态；
-- `univer_new` 拉起的文件浮窗在没有 worktree 时可继续展示 Trunk；后续创建 worktree 时原位升级到该 worktree。
-
-点击浮窗的 × 只关闭该文件的实时浮窗，并释放一个名额。本会话后续修改该文件的任何 worktree 都不会再拉起它，其他文件照常预览。关闭记录按会话和解析后的文件路径保存在当前 Client 实例的内存中，切换会话再返回仍然有效，重启后清空。审阅卡片独立显示。
-
-同一文件共用一个浮窗，写入或生命周期操作可原位更新其 worktree。最多同时打开三个文件，最小化仍占名额。满额时跳过新文件，保留已有窗口。浮窗用展示参数 `surface=floating` 标记 Viewer，各类 Unit 在主线、worktree 和合入预览中均隐藏编辑 Ribbon。最小化时标题栏按内容收紧，展开后恢复原来的大小或最大化状态。
-
-当前 [UniverDock](../../src/client/components/univer-dock.tsx) 按会话挂载，按文件保存打开的目标，并用组件内的 callId 集合识别已处理的操作。它只在会话运行且实时预览开启时显示窗口和轮询状态。重新挂载时会再次扫描会话历史，并跳过本会话已关闭的文件。仅由历史回合触发的目标等待 Host 确认仍存在且可预览后再显示。当前回合正在执行的 `univer_new` 可以先展示加载状态，文件创建完成后再校验。
-
-## 设置与文件树
-
-Host 从根插件 `Config` 的 `volatile` 字段派生设置表单。Client 通过 `configForms.get` 读取 [bundle patch](../../cordis.patch.yml) 声明的 `univer` entry，并在插件详情页展示设置。写入返回 `false` 或发生网络异常时，表单保留草稿并允许重试。
-
-表单包含两个相互独立的布尔偏好，默认均开启且实时生效：`autoOpenLivePreview` 控制实时浮窗及其轮询，`conversationReviewCards` 控制回合尾部审阅卡片是否渲染。Settings 服务或对应 Client 设置表面缺席时，Client 保持默认开启，不让可选设置能力阻塞预览与审阅注册；任一偏好关闭只移除它自己的表面，不影响另一者，也不影响文件树按需预览。偏好投影把 `loading` 解析为全关，避免被关闭的表面在持久值到达前闪现；而设置文档加载失败时保持产品默认，因为「读不到设置」不是用户的决定。设置卡片的一份 draft 按字段累计、一次保存提交，因此两个开关可以分别覆盖与恢复默认。
-
-文件树按需预览是浮窗之外的第二条入口：它不由任何 `univer_*` 操作触发，而是让 `.univer` 地址交给 Viewer 渲染。DSH 右栏按地址认领标签类型，排序规则是**档位（`extension` > `builtin` > `fallback`）→ 命中模式字符串长度 → 注册顺序**，因此本插件按宿主形态注册两条路径，任一时刻只有一条生效：
-
-- **DSH 原生右栏**：`ctx.sidebarRightTabs.register` 注册自己的 tab 类型（自有 kind、`patterns: ['*.univer']`、`extension` 档、`canOpen` 只接受 session 作用域地址），正文注册在 keyed seat `sidebar.right.pane.tab`，通过 `useTabInfo().tab.contentId` 取得资源地址。地址语法（`dsh-resource://file/…`）由本包镜像实现：客户端 bundle 的 purity gate 禁止 value-import 未列出的 `@deepseek-ai/*` 包，生态做法同样是本地镜像。
-- **`dsh-better-sidebar`（可选）**：该插件以自有 editor 类型在**同档**用整地址模式 `dsh-resource://file/**` 接管文件地址。同档比模式长度，它的模式更长，所以在它存在时永远赢下 claim，地址进入它的 `matchFileViewer` 注册表；本插件因此在那里注册文件预览器（`fetchStrategy: 'none'`，声明 `.univer` 扩展名）。若缺这条注册，`.univer` 会落到它的 catch-all code viewer，即二进制当文本渲染。
-
-两条路径互不依赖：没有 `sidebarRightTabs` 时原生注册被跳过，没有 `betterSidebar` 时预览器注册被跳过，两者都不阻塞其余 Client 表面。两条路径共用同一个预览正文组件，因此加载态、Host 明确确认文件不存在、Gateway 未运行、Viewer 目标解析只实现一次。预览器声明 `fetchStrategy: 'none'`，因为 `.univer` 是二进制容器：任何按字节读取的策略都会落到通用下载面板，而 Viewer URL 只能由 Host 授权后投影。它复用回合卡片的同一份 `FileState` 轮询解析 Viewer 目标，以主线 URL 打开完整 Viewer，版本切换与 worktree 审阅统一由 Viewer 管理，外层不再维护版本选择或重复提供切换控件。完整 Viewer 首次打开未指定 worktree 或 Unit 的文件链接时，若主线没有 Unit，则按 worktree 列表顺序进入第一个 draft 或 ready worktree；没有活跃 worktree 时保留空状态，显式目标与 embedded scope 不受此默认导航影响。
-
-只有文件查询报告 `GATEWAY_UNAVAILABLE` 或文件状态明确标记 Gateway 未运行时，预览才查询 Gateway 状态。状态接口确认停止或启动失败后显示启动按钮；状态查询自身失败时显示错误并允许重新查询。诊断期间每两秒复查，启动失败时展示原因，Viewer 恢复或组件卸载后停止复查。
-
-Client 显式注入 `uiConversation` 后才注册回合定义；`configForms` 作为可选子 fiber 注入。缺少设置服务不得阻塞主 Client 激活，迟加载后订阅偏好，卸载时撤销订阅。
-
-## 验证
-
-[回合归约测试](../../test/unit/client/univer-turn.test.ts)覆盖操作顺序与文件标识；[Client 集成测试](../../test/integration/client)覆盖会话状态、偏好、关闭和后续事件；[浏览器布局测试](../../test/e2e/client-layout.test.ts)覆盖浮窗、全屏、Esc 与 iframe 生命周期。
+- Client 入口与宿主注册：[src/client/index.tsx](../../src/client/index.tsx)、[sidebar-right.ts](../../src/client/sidebar-right.ts)、[better-sidebar.ts](../../src/client/better-sidebar.ts)
+- 事件归约与状态 Hook：[univer-turn-definition.ts](../../src/client/conversation/univer-turn-definition.ts)、[use-univer-state.ts](../../src/client/hooks/use-univer-state.ts)、[use-gateway-status.ts](../../src/client/hooks/use-gateway-status.ts)
+- 核心组件：[preview-card.tsx](../../src/client/components/preview-card.tsx)、[univer-dock.tsx](../../src/client/components/univer-dock.tsx)、[univer-preview-body.tsx](../../src/client/components/univer-preview-body.tsx)、[settings-card.tsx](../../src/client/components/settings-card.tsx)
+- 测试：[回合归约单元测试](../../test/unit/client/univer-turn.test.ts)、[Client 集成测试](../../test/integration/client)、[布局 E2E 测试](../../test/e2e/client-layout.test.ts)
