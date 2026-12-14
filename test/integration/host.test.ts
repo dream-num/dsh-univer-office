@@ -1,19 +1,34 @@
 // Host browser protocol and tools over the built Host bundle: a real node:http server around the
 // generated router, with a deterministic service double. No global CLI or existing demo file.
+import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { LlmAdapter, ToolCallId } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
+import { defineTool } from '@deepseek-ai/dsh-tools'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { closeServer, listen, listenOrAcceptOccupied } from '../support/net.ts'
 import { importHostBundle, repoPath } from '../support/paths.ts'
 
 let plugin: any
+
+// Model capabilities are resolved through an adapter on the `llm` service. The upload and
+// screen-share plumbing is never exercised in this test; only image capability resolution is.
+class ImageCapableAdapter extends LlmAdapter {
+  override async resolveModel(provider: string, model: string) {
+    return { provider, id: model, name: model, inputModalities: ['image' as const] }
+  }
+
+  override async *stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
+    yield { type: 'block-start', index: 0, blockType: 'text' }
+    throw new Error('no model call in this test')
+  }
+}
 
 beforeAll(async () => {
   plugin = await importHostBundle()
@@ -212,9 +227,7 @@ describe('browser routes and tools', () => {
     ownsGatewayBlocker = await listenOrAcceptOccupied(gatewayBlocker, 65_535)
 
     toolContext = new Context()
-    await toolContext.plugin(SystemPrompt)
-    await toolContext.plugin(ToolRuntime)
-    await toolContext.plugin(NativeToolExecutor)
+    await mountAgentLoopTestDependencies(toolContext)
     toolContext.provide('attachments', {
       imageLimits: {
         mediaTypes: ['image/png'],
@@ -225,27 +238,29 @@ describe('browser routes and tools', () => {
         throw new Error('screenshot must not reach attachment persistence in this test')
       }
     })
-    toolContext.provide('llm', {
-      async resolveModelInfo() {
-        return { inputModalities: ['image'] }
-      }
-    })
+    toolContext.llm.registerAdapter(['host'], new ImageCapableAdapter())
     await toolContext.plugin(plugin, {
       gatewayPort: 65_535,
       gatewayStartupTimeoutMs: 50,
       gatewayRequestTimeoutMs: 50,
       skills: false
     })
+    const id = SessionId(randomUUID())
     owner = {
+      id,
       ctx: toolContext,
       options: { provider: 'host', model: 'vision' },
       session: {
+        id,
         header: { cwd: workspace },
         requestHeader() {
           return { config: { provider: 'host', model: 'vision' } }
         }
       }
     }
+    // DSH 0.3 routes tools per Agent. Publishing the owner through the Agent registry lets the
+    // activation gate add the tool set to this exact identity, as it does for real Agents.
+    await toolContext.agents.register(owner)
   })
 
   afterAll(async () => {
@@ -549,18 +564,8 @@ describe('skill activation (#159)', () => {
   let context: Context
   let agent: any
 
-  const admitted = async (): Promise<string[]> => {
-    const set = await context.tools.resolve({
-      agent,
-      modelSelection: { provider: 'host', model: 'vision' },
-      signal: new AbortController().signal
-    })
-    try {
-      return [...set.view(agent).keys()]
-    } finally {
-      set.dispose()
-    }
-  }
+  // DSH 0.3 removed resolve()/ResolvedToolSet; getAll(agent) is the supported scoped read.
+  const admitted = (): string[] => context.tools.getAll(agent).map((tool) => tool.name)
 
   const loadSkill = async (name: string) => {
     const batch = await context.tools.execute({
@@ -580,9 +585,7 @@ describe('skill activation (#159)', () => {
 
   beforeAll(async () => {
     context = new Context()
-    await context.plugin(SystemPrompt)
-    await context.plugin(ToolRuntime)
-    await context.plugin(NativeToolExecutor)
+    await mountAgentLoopTestDependencies(context)
     context.provide('attachments', {
       imageLimits: {
         mediaTypes: ['image/png'],
@@ -593,11 +596,7 @@ describe('skill activation (#159)', () => {
         throw new Error('activation is asserted before any tool runs')
       }
     })
-    context.provide('llm', {
-      async resolveModelInfo() {
-        return { inputModalities: ['image'] }
-      }
-    })
+    context.llm.registerAdapter(['host'], new ImageCapableAdapter())
     // Defaults keep the bundled skills on, so the tools stay withheld until one loads.
     await context.plugin(plugin)
     context.tools.register(

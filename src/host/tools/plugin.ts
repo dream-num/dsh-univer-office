@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import type { ResolvedConfig } from '../config.ts'
 import type {} from '../service/univer-service.ts'
 import { apiTool } from './definitions/api.ts'
@@ -43,9 +44,27 @@ const UNIVER_TOOL_NAMES: readonly string[] = [
 ]
 
 /**
- * Step-time disclosure condition shared by every `univer_*` tool. The tools stay registered but
- * undeclared until this session loads one of the configured skills or an earlier step already
- * declared them, so a deployment whose task never touches Univer pays no schema tokens for them.
+ * Create the per-Agent tool registry that owns every `univer_*` definition and include it once
+ * in `ctx.tools`. DSH 0.3 removed the step-time `register(tool, { when })` hook: a provider that
+ * withholds tools per Agent now registers them on an `AgentToolRegistry` and calls `set()` when
+ * the Agent's disclosure state changes. Including the registry keeps the tools in the shared
+ * catalog (so restrictions and ordering can name them) while each Agent sees only the names
+ * explicitly added for it.
+ *
+ * @param ctx - registration scope; the inclusion belongs to the current fiber.
+ * @returns the registry the plugin registers its tool definitions on.
+ */
+function createToolRegistry(ctx: Context): AgentToolRegistry {
+  const registry = new AgentToolRegistry()
+  ctx.tools.include(registry)
+  return registry
+}
+
+/**
+ * Drive per-Agent disclosure on the registry created by {@link createToolRegistry}. The tools
+ * stay registered but are added to an Agent only after this session loads one of the configured
+ * skills or an earlier step already declared them, so a deployment whose task never touches
+ * Univer pays no schema tokens for them.
  *
  * Successful `skill` results and committed user skill invocations mark the owning agent. The mark
  * takes effect on the next step because the current step's admission is already sealed.
@@ -53,86 +72,99 @@ const UNIVER_TOOL_NAMES: readonly string[] = [
  * carries the declarations for native executors. A PTC request header carries only `run_code`, so
  * a PTC agent that lost the in-memory mark loads a listed skill again.
  *
- * @param ctx - registration scope; the listeners belong to the current fiber.
+ * @param ctx - registration scope; all listeners belong to the current fiber.
  * @param config - validated activation skills and the bundled-skill switch.
- * @returns the `when` condition for every registered tool, or `undefined` when they stay
- *   unconditional: a disabled skill bundle can never load a listed skill, and an empty list
- *   means always disclose, so both keep the pre-#159 registrations.
+ * @param registry - the registry whose per-Agent sets this function maintains.
  */
-function activationGate(
-  ctx: Context,
-  config: ResolvedConfig
-): ((context: { readonly agent: Agent }) => boolean) | undefined {
+function activationGate(ctx: Context, config: ResolvedConfig, registry: AgentToolRegistry): void {
   const skills = new Set(config.activationSkills)
   // A disabled skill bundle can never load a listed skill, and an empty list means always on.
-  if (!config.skills || skills.size === 0) return undefined
+  const alwaysOn = !config.skills || skills.size === 0
   const marked = new WeakSet<Agent>()
-  ctx.on('tools/result', (exec, result) => {
-    if (exec.agent === undefined || exec.name !== 'skill' || result.isError) return
-    const args: unknown = exec.arguments
-    if (typeof args !== 'object' || args === null || !('name' in args)) return
-    const skill: unknown = args.name
-    if (typeof skill === 'string' && skills.has(skill)) marked.add(exec.agent)
-  })
-  ctx.inject(['agents'], (agentCtx) => {
-    agentCtx.on('session/event', (session, event) => {
-      if (
-        event.type !== 'user/message' ||
-        event.data.source.kind !== 'skill-invocation' ||
-        !skills.has(event.data.source.name)
-      )
-        return
-      const agent = agentCtx.agents.get(session.id)
-      // An event from a replaced Session must not activate its current Agent.
-      if (agent?.session === session) marked.add(agent)
-    })
-    agentCtx.on('agent/disposed', ({ agent }) => {
-      marked.delete(agent)
-    })
-  })
-  return ({ agent }) =>
+
+  const isActive = (agent: Agent): boolean =>
+    alwaysOn ||
     marked.has(agent) ||
     agent.session
       .requestHeader?.()
       ?.tools?.some((tool) => UNIVER_TOOL_NAMES.includes(tool.name)) === true
+
+  const sync = (agent: Agent): void => {
+    // An empty name list hides every tool for that Agent; `set` validates names against the
+    // registry, whose definitions are all registered before this gate is wired in apply().
+    registry.set(agent, isActive(agent) ? UNIVER_TOOL_NAMES : [])
+  }
+
+  ctx.on('agent/created', ({ agent }) => {
+    sync(agent)
+  })
+
+  if (!alwaysOn) {
+    ctx.on('tools/result', (exec, result) => {
+      if (exec.agent === undefined || exec.name !== 'skill' || result.isError) return
+      const args: unknown = exec.arguments
+      if (typeof args !== 'object' || args === null || !('name' in args)) return
+      const skill: unknown = args.name
+      if (typeof skill === 'string' && skills.has(skill)) {
+        marked.add(exec.agent)
+        sync(exec.agent)
+      }
+    })
+  }
+
+  ctx.inject(['agents'], (agentCtx) => {
+    if (!alwaysOn) {
+      agentCtx.on('session/event', (session, event) => {
+        if (
+          event.type !== 'user/message' ||
+          event.data.source.kind !== 'skill-invocation' ||
+          !skills.has(event.data.source.name)
+        )
+          return
+        const agent = agentCtx.agents.get(session.id)
+        // An event from a replaced Session must not activate its current Agent.
+        if (agent?.session === session) {
+          marked.add(agent)
+          sync(agent)
+        }
+      })
+      agentCtx.on('agent/disposed', ({ agent }) => {
+        marked.delete(agent)
+      })
+    }
+    // Agents that predate this plugin (resume, fork) still need their per-Agent set.
+    for (const agent of agentCtx.agents.list()) sync(agent)
+  })
 }
 
 /** Register model-facing domain tools over `ctx.univer`. */
 export function apply(ctx: Context, config: ResolvedConfig): void {
-  const when = activationGate(ctx, config)
-  const registration: { when?: NonNullable<typeof when> } = when === undefined ? {} : { when }
+  const registry = createToolRegistry(ctx)
   const gatewayReadTimeoutMs = config.gatewayStartupTimeoutMs + config.gatewayRequestTimeoutMs
   const gatewayWriteTimeoutMs = config.gatewayStartupTimeoutMs + config.gatewayMutationTimeoutMs
   const unitContentTimeoutMs = config.gatewayStartupTimeoutMs + config.unitContentOperationTimeoutMs
   const screenshotTimeoutMs = config.gatewayStartupTimeoutMs + config.screenshotOperationTimeoutMs
   const printPdfTimeoutMs = config.gatewayStartupTimeoutMs + config.printPdfOperationTimeoutMs
-  ctx.tools.register(withUniverErrorContent(newTool(ctx, gatewayWriteTimeoutMs)), registration)
-  ctx.tools.register(withUniverErrorContent(statusTool(ctx, gatewayReadTimeoutMs)), registration)
-  ctx.tools.register(withUniverErrorContent(worktreeTool(ctx, gatewayWriteTimeoutMs)), registration)
-  ctx.tools.register(withUniverErrorContent(unitTool(ctx, gatewayWriteTimeoutMs)), registration)
-  ctx.tools.register(withUniverErrorContent(importTool(ctx, unitContentTimeoutMs)), registration)
-  ctx.tools.register(withUniverErrorContent(inspectTool(ctx, unitContentTimeoutMs)), registration)
-  ctx.tools.register(withUniverErrorContent(executeTool(ctx, unitContentTimeoutMs)), registration)
-  ctx.tools.register(withUniverErrorContent(exportTool(ctx, unitContentTimeoutMs)), registration)
-  ctx.tools.register(withUniverErrorContent(lintTool(ctx, unitContentTimeoutMs)), registration)
-  ctx.tools.register(withUniverErrorContent(printPdfTool(ctx, printPdfTimeoutMs)), registration)
-  ctx.tools.register(
-    withUniverErrorContent(compileSvgTool(ctx, unitContentTimeoutMs)),
-    registration
-  )
-  // A screenshot result must durably reference image bytes; advertise the tool only while
-  // the deployment has an attachment store, and keep the execution-time re-check defensive.
-  ctx.inject(['attachments'], (imageCtx) => {
-    imageCtx.tools.register(
-      withUniverErrorContent(screenshotTool(imageCtx, screenshotTimeoutMs)),
-      registration
-    )
-  })
-  ctx.tools.register(withUniverErrorContent(apiTool(ctx)), registration)
-  ctx.tools.register(
-    withUniverErrorContent(resourcesTool(ctx, config.resourceOperationTimeoutMs)),
-    registration
-  )
+  registry.register(withUniverErrorContent(newTool(ctx, gatewayWriteTimeoutMs)))
+  registry.register(withUniverErrorContent(statusTool(ctx, gatewayReadTimeoutMs)))
+  registry.register(withUniverErrorContent(worktreeTool(ctx, gatewayWriteTimeoutMs)))
+  registry.register(withUniverErrorContent(unitTool(ctx, gatewayWriteTimeoutMs)))
+  registry.register(withUniverErrorContent(importTool(ctx, unitContentTimeoutMs)))
+  registry.register(withUniverErrorContent(inspectTool(ctx, unitContentTimeoutMs)))
+  registry.register(withUniverErrorContent(executeTool(ctx, unitContentTimeoutMs)))
+  registry.register(withUniverErrorContent(exportTool(ctx, unitContentTimeoutMs)))
+  registry.register(withUniverErrorContent(lintTool(ctx, unitContentTimeoutMs)))
+  registry.register(withUniverErrorContent(printPdfTool(ctx, printPdfTimeoutMs)))
+  registry.register(withUniverErrorContent(compileSvgTool(ctx, unitContentTimeoutMs)))
+  // The tool executes only through an attachment service, but its schema must remain registered
+  // in every deployment so per-Agent tool sets can name it unconditionally. The execution path
+  // re-checks the service and returns a structured error when a deployment has no image store.
+  registry.register(withUniverErrorContent(screenshotTool(ctx, screenshotTimeoutMs)))
+  registry.register(withUniverErrorContent(apiTool(ctx)))
+  registry.register(withUniverErrorContent(resourcesTool(ctx, config.resourceOperationTimeoutMs)))
+  // All definitions are registered before the gate starts maintaining per-Agent sets, so the
+  // very first `set()` can safely name every tool.
+  activationGate(ctx, config, registry)
   ctx.on('tools/pre-execute', (exec, next) => {
     if (exec.name !== 'univer_worktree' || !isRecord(exec.arguments)) return next()
     const action = exec.arguments.action

@@ -30,6 +30,9 @@ describe.skipIf(runtime === undefined)('Host settings in a real DSH Profile', ()
     )
     dir = await mkdtemp(join(tmpdir(), 'univer-settings-profile-'))
     await mkdir(join(dir, 'node_modules/dsh-univer-office/lib'), { recursive: true })
+    // DSH 0.3 serializes every settings write under a lock on the home patch as well as the
+    // profile patch; the lock file is created beside the home patch, so the directory must exist.
+    await mkdir(join(dir, 'home'), { recursive: true })
     await symlink(
       dirname(dirname(req.resolve('@deepseek-ai/cordis/package.json'))),
       join(dir, 'node_modules/@deepseek-ai')

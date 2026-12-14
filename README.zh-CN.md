@@ -9,7 +9,7 @@
 [English](README.md) · 简体中文
 
 [![npm](https://img.shields.io/npm/v/dsh-univer-office)](https://www.npmjs.com/package/dsh-univer-office)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.19-339933?logo=node.js&logoColor=white)](package.json)
+[![Node.js](https://img.shields.io/badge/Node.js-24.22.3%2B%20%7C%2026.13.1%2B-339933?logo=node.js&logoColor=white)](package.json)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 `dsh-univer-office` 是 DeepSeek Harness（DSH）的 Univer 办公插件。告诉 Agent 你想要什么，它可以创建和编辑电子表格、文档、演示文稿、多维表格与画布，也可以处理现有的 Excel、Word 和 PowerPoint 文件。所有修改都会经过校验，并留在会话中供你预览、确认或放弃。
@@ -107,7 +107,7 @@ Agent 可以根据主题、受众、页数、内容结构和视觉要求生成�
 
 ### 1. 安装插件
 
-支持的最低 DSH 版本为 `0.2.0-rc.1`，具体版本范围见 [package.json](package.json) 的 peerDependencies。
+支持的最低 DSH 版本为 `0.3.0-rc.1`，具体版本范围见 [package.json](package.json) 的 peerDependencies。
 
 如果 DSH 正在运行，先在启动它的终端按 **Ctrl+C** 停止进程。运行中可以执行安装命令，但当前 DSH 进程不会自动加载新插件。
 
@@ -184,7 +184,7 @@ DSH 会自动选择这些工具，日常使用不需要手动调用。它们在�
 
 本地文件可以用相对于会话工作目录的路径或绝对路径。启用 DSH 沙箱策略时，工具可以读取工作区外 Host 可读的文件。`workspace-write` 只允许写入 DSH 的可写目录，包括工作区、当前版本支持的额外授权目录和平台临时目录。`read-only` 允许查询和检查，禁止编辑文档、导出和保存截图。`danger-full-access` 允许写入 Host 可写的位置。例如，源表放在相邻目录时，可以直接导入当前工作区的草稿。打开交互式 Viewer 需要对原文件有写权限。未加载沙箱策略服务的 Host 仍只允许访问会话工作区。
 
-- DeepSeek Harness，以及 Node.js `>=22.19.0`。
+- DeepSeek Harness，以及 Node.js `^24.22.3 || >=26.13.1`。
 - 文件树预览不需要额外插件：它在 DSH 自带右侧栏注册一个 tab 类型，认领以 `.univer` 结尾的 `dsh-resource://file/**` 地址。安装 `dsh-better-sidebar`（`^0.19.0`）期间，该插件会以同档位、更宽的模式接管文件地址，因此预览改为注册成它的文件预览器——两种宿主形态都覆盖，且任一时刻只有一条生效。
 - 打开旧版 `.univer` 时会原地升级到 v3，即使只是用 DSH 只读会话查询状态也会触发升级。Host 需要有权限在原文件旁保存备份，并在迁移和验证成功后替换原文件。升级失败时原文件保持不变。再次打开同一份未变化的文件时复用这份备份，不会再复制一份。
 - 截图、PDF 打印、Slide 布局检查和 SVG 文字度量需要本机 Chromium 系浏览器。Chrome/Chromium 与 Microsoft Edge 会被自动探测；也可以通过 `browserExecutablePath` 配置项或 `UNIVER_RENDER_BROWSER` 环境变量指定浏览器可执行文件路径（例如 Windows 上的 Edge）。
@@ -235,7 +235,7 @@ dsh plugin --profile web remove dsh-univer-office
 
 本项目是一个标准 [DSH bundle](https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/user/develop/basic/publish.md)。Host 组合 Univer Service Provider、Tools Consumer、webServer Consumer 和 Skill Provider；插件自带 Gateway、Viewer、池化 Collaboration Runtime Worker、无头 Unit Content Worker 与 Slide render machine。可以先读[架构总览与模块索引](docs/architecture.md)，了解各组件如何协作，再查阅对应的模块设计。
 
-项目要求 Node.js `>=22.19.0` 和 `pnpm@11.23.0`。
+项目要求 Node.js `^24.22.3 || >=26.13.1` 和 `pnpm@11.23.0`。
 
 ```sh
 pnpm install

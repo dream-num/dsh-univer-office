@@ -29,9 +29,9 @@
 
 ## 截图附件与视觉验证约束
 
-`univer_screenshot` 仅在 DSH 存在 `attachments` 服务时注册（见[Agent 工具与技能](agent-integration.md)）：
+`univer_screenshot` 与各工具一并注册在共享注册表，供每个 Agent 的工具集引用（见[Agent 工具与技能](agent-integration.md)）：
 
-- 执行前检查当前模型的图片输入能力与 DSH 附件存储可用性。
+- 执行前检查当前模型的图片输入能力与 DSH 附件存储可用性；部署没有附件服务时返回结构化错误。
 - 读取生成的 PNG 写入 DSH 附件前，再次校验实际输出文件路径的会话授权，并在结构化结果中保留图片尺寸、路径元数据与持久 `attachmentId`。
 - 只有真正经由图片附件检查过的页面才构成视觉验证结论；结构化回读与 Slide 布局检查分别用于数据与排版校验，不能替代像素级审查。
 
