@@ -1,13 +1,13 @@
 # Unit 内容与 Worker
 
-Provider 完成文件授权与目标解析（文件、worktree、Unit 与类型）后，将 Unit 检查、代码执行、渲染快照读取及 Office 格式转换分派给独立的 Node Worker 进程。Worker 通过 Host 传入的 loopback Gateway 地址同步文档内容。
+Provider 完成文件授权与目标解析（文件、worktree、Unit 与类型）后，将 Unit 检查、代码执行与渲染快照读取分派给独立的 Node Worker 进程。Worker 通过 Host 传入的 loopback Gateway 地址同步文档内容。Office 导入导出已收敛至 [Gateway](gateway.md)，不再由 Worker 承载。
 
 ## Worker 分工
 
 | Worker 类型 | 构建产物 | 承担操作 | 生命周期 |
 | --- | --- | --- | --- |
 | Collaboration Runtime Worker（池化） | `artifacts/collaboration-runtime-worker.mjs`（引导脚本 `lib/worker-child.mjs`） | `inspect`、`execute`、`render-source` 读取 | 由 `@univer-cli/univer-collaboration-runtime-pool` 按 key 复用；配置 `unitContentRuntimeMaxEntries: 0` 时退回一次性 Worker |
-| Unit Content Worker（一次性） | `artifacts/unit-content-worker.mjs` | Office `import`、`export`（及无池模式下的全部操作） | 每次操作启动独立子进程，完成或取消后立即退出 |
+| Unit Content Worker（一次性） | `artifacts/unit-content-worker.mjs` | 无池模式下的 `inspect`、`execute`、`render-source` | 每次操作启动独立子进程，完成或取消后立即退出 |
 
 两类 Worker 共用 `artifacts/worker-chunks/` 中的打包 chunk，且使用相同的 server backend 连接 Gateway。
 
@@ -31,28 +31,16 @@ Unit Content Adapter 通过 [UnitContentRuntimePool](../../src/host/adapters/uni
 
 ## Office 导入与导出
 
-### 导入流程与 ID 保持
-
-1. 一次性 Unit Content Worker 先生成随机 UUID 作为 `unitId`，并传入 `@univerjs-pro/exchange-node` 的 `importFile()`。
-2. Worker 校验转换结果的 `data.id === unitId` 后返回给 Provider。
-3. Provider 将转换快照交给 Gateway，Gateway 沿用该 `unitId` 在目标 `draft` worktree 中创建 Unit，确保图片等嵌入资源引用与 Unit ID 保持一致。
-
-### 导出与格式规则
-
-导出时，一次性 Worker 从 Gateway 拉取指定主线或 worktree 的 Unit 并写出目标文件：
+`univer_import` 与 `univer_export` 由 Host 完成本地读写授权后，直接以字节流调用 [Gateway 的同步 Office 路由](gateway.md#2-agent-工具的同步-worktree--trunk-office-交换)，不再启动一次性 Worker 或 headless Collaboration Runtime：
 
 | 格式 | 关键行为 |
 | --- | --- |
-| Sheet（`.xlsx`） | 导入时强制计算公式（`FormulaCalculationMode`）；导出时使用当前已有计算结果 |
-| Doc（`.docx`） | 导入默认采用 `traditional` 模式以保留页面几何，可通过 `docType: 'modern'` 切换为无分页布局 |
+| Sheet（`.xls` / `.xlsx` / `.xlsm`） | 导入时 `.xlsx`/`.xlsm` 强制计算公式（`FormulaCalculationMode.FORCED`）；导出时保持已有计算结果（`FormulaCalculationMode.NO`） |
+| Doc（`.doc` / `.docx`） | 导入默认采用 `traditional` 模式以保留页面几何，可通过 `docType: 'modern'` 切换为无分页布局 |
+| Slide（`.ppt` / `.pptx` / `.pptm` / `.ppsx` / `.ppsm` / `.potx`） | 导入通过 `files.store` 将图片与内嵌 OLE 附件直接落盘为 Worktree Asset |
 | 分隔文本（`.csv` / `.tsv`） | 单文件对应单张工作表或 Base 数据表；仅有一张表时自动选中，多表时必须显式传入 `worksheetId` 或 `tableId`，解析失败会在写盘前中止 |
 
-### 导出时的嵌入资源解析
-
-- Doc/DOCX、Sheet/XLSX 与 Slide/PPTX 导出共用 [office-export-files.ts](../../src/shared/office-export-files.ts) 提供的 `files.load` 回调解析当前 Unit 的 UUID 嵌入资源；外链 URL 图片沿用 Collaboration Exchange Service 的透明占位图策略。Base 及 CSV/TSV 导出不传资源回调。
-- Worker 从当前文件与 scope 的 `universer-api/file/<id>/content?source=3&assign=<unitId>` 拉取资产字节，Gateway 按资产所属 Unit 与 worktree 可见性校验访问权限。
-
-Viewer Ribbon 内的主线交互式导入导出走 [Gateway 的 trunk Exchange 协议](gateway.md)。
+Viewer Ribbon 内的主线交互式导入导出同样由 [Gateway](gateway.md) 承载。
 
 ## 源码与测试入口
 

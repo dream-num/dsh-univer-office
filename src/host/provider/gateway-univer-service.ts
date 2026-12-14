@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { basename, dirname, extname } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { createStandardApiReference, type ApiReference } from '@univer-cli/api-reference'
 import type { ResolvedConfig } from '../config.ts'
@@ -42,7 +43,7 @@ import {
   canWritePath
 } from '../service/workspace.ts'
 import { GatewaySupervisor } from '../processes/gateway/supervisor.ts'
-import { UnitContentOperations } from './unit-content-operations.ts'
+import { UnitContentOperations, resolveExportFile } from './unit-content-operations.ts'
 import { StateCache } from './state-cache.ts'
 import { WorktreeOperations } from './worktree-operations.ts'
 import { RenderOperations } from './render-operations.ts'
@@ -324,10 +325,21 @@ export class GatewayUniverService extends UniverService {
     ])
     const gateway = await this.requireGateway()
     await this.requireWorktreeStatus(gateway, request.file, request.worktreeId, 'draft')
-    const imported = await this.unitContent.import(request.source, request.docType, signal)
+    const bytes = new Uint8Array(await readFile(request.source))
+    signal?.throwIfAborted()
     const result = await new GatewayWorktreeApi(
-      new GatewayClient(gateway, this.config.gatewayMutationTimeoutMs)
-    ).createUnit(request.file, request.worktreeId, imported.kind, request.name, imported.snapshot)
+      new GatewayClient(gateway, this.config.unitContentOperationTimeoutMs)
+    ).importOfficeUnit(
+      request.file,
+      request.worktreeId,
+      {
+        name: request.name,
+        filename: basename(request.source),
+        bytes,
+        ...(request.docType === undefined ? {} : { docType: request.docType })
+      },
+      signal
+    )
     requireGatewaySuccess(result, 'Gateway rejected the imported Unit.')
     signal?.throwIfAborted()
     this.invalidate(request.file, request.worktreeId)
@@ -349,8 +361,49 @@ export class GatewayUniverService extends UniverService {
       assertReadableFile(request.workspace, request.file),
       assertWritableOutput(outputWorkspace, request.output)
     ])
+    const outputPath = resolveExportFile(request.output)
+    const format = extname(outputPath).slice(1).toLowerCase()
     const gateway = await this.requireGateway()
-    return this.unitContent.export(gateway, request, signal)
+    const client = new GatewayClient(gateway, this.config.unitContentOperationTimeoutMs)
+    const query = {
+      format,
+      ...(request.worksheetId === undefined ? {} : { worksheetId: request.worksheetId }),
+      ...(request.tableId === undefined ? {} : { tableId: request.tableId })
+    }
+    const exported =
+      request.worktreeId === undefined
+        ? await new GatewayFileApi(client).exportOfficeUnit(
+            request.file,
+            request.unitId,
+            query,
+            signal
+          )
+        : await new GatewayWorktreeApi(client).exportOfficeUnit(
+            request.file,
+            request.worktreeId,
+            request.unitId,
+            query,
+            signal
+          )
+    signal?.throwIfAborted()
+    await mkdir(dirname(outputPath), { recursive: true })
+    await writeFile(outputPath, exported.bytes)
+    const exportedType = Number(exported.headers.get('x-univer-unit-type'))
+    const exportedKind = exported.headers.get('x-univer-unit-kind') ?? unitKind(exportedType)
+    return {
+      ok: true,
+      operation: 'export',
+      file: request.file,
+      result: {
+        filePath: request.file,
+        kind: exportedKind,
+        outputPath,
+        scope: request.worktreeId === undefined ? 'trunk' : 'worktree',
+        type: exportedType,
+        unitId: request.unitId,
+        ...(request.worktreeId === undefined ? {} : { worktreeId: request.worktreeId })
+      }
+    }
   }
 
   /** Analyze deterministic Slide layout facts without producing screenshots. */

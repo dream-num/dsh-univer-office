@@ -1,6 +1,7 @@
+import { basename } from 'node:path'
 import type { WorktreeReviewAction } from '../../../shared/wire/actions.ts'
-import type { JsonValue, UniverUnitKind } from '../../service/types.ts'
-import type { GatewayClient } from './client.ts'
+import type { ImportDocType, JsonValue, UniverUnitKind } from '../../service/types.ts'
+import type { GatewayBinaryResponse, GatewayClient } from './client.ts'
 import { fileKeyOf } from './file-api.ts'
 
 /** Gateway worktree API used by the Provider. */
@@ -40,6 +41,48 @@ export class GatewayWorktreeApi {
     return this.client.post(
       `/uf/${fileKeyOf(file)}/worktrees/${encodeURIComponent(worktreeId)}/units`,
       { type: unitType(kind), name, ...(snapshot === undefined ? {} : { snapshot }) }
+    )
+  }
+
+  /** Upload an Office file buffer and import it directly into a draft worktree in the Gateway. */
+  importOfficeUnit(
+    file: string,
+    worktreeId: string,
+    input: {
+      readonly name: string
+      readonly filename: string
+      readonly bytes: Uint8Array
+      readonly docType?: ImportDocType
+    },
+    signal?: AbortSignal
+  ): Promise<JsonValue> {
+    const query = new URLSearchParams({ name: input.name })
+    if (input.docType !== undefined) query.set('docType', input.docType)
+    const form = new FormData()
+    const copy = new Uint8Array(input.bytes.byteLength)
+    copy.set(input.bytes)
+    form.append('file', new Blob([copy]), basename(input.filename) || 'upload')
+    return this.client.postMultipart(
+      `/uf/${fileKeyOf(file)}/worktrees/${encodeURIComponent(worktreeId)}/office-import?${query}`,
+      form,
+      signal
+    )
+  }
+
+  /** Export a Worktree Unit head directly to Office/delimited bytes in the Gateway. */
+  exportOfficeUnit(
+    file: string,
+    worktreeId: string,
+    unitId: string,
+    input: { readonly format: string; readonly worksheetId?: string; readonly tableId?: string },
+    signal?: AbortSignal
+  ): Promise<GatewayBinaryResponse> {
+    const query = new URLSearchParams({ format: input.format })
+    if (input.worksheetId !== undefined) query.set('worksheetId', input.worksheetId)
+    if (input.tableId !== undefined) query.set('tableId', input.tableId)
+    return this.client.getBinary(
+      `/uf/${fileKeyOf(file)}/worktrees/${encodeURIComponent(worktreeId)}/units/${encodeURIComponent(unitId)}/export?${query}`,
+      signal
     )
   }
 

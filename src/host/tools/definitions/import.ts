@@ -12,7 +12,7 @@ export function importTool(ctx: Context, timeoutMs: number) {
   return defineTool({
     name: 'univer_import',
     description:
-      'Import an xlsx, csv, tsv, docx, or pptx file as a new Unit inside an explicit draft worktree.',
+      'Import an Office or delimited file (xls, xlsx, xlsm, csv, tsv, doc, docx, ppt, pptx, pptm, ppsx, ppsm, or potx) as a new Unit inside an explicit draft worktree.',
     timeoutMs,
     parameters: {
       source: {

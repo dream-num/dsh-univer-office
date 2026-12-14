@@ -1,5 +1,5 @@
 import type { JsonValue, UniverUnitKind } from '../../service/types.ts'
-import type { GatewayClient } from './client.ts'
+import type { GatewayBinaryResponse, GatewayClient } from './client.ts'
 
 /** Encode an absolute file path as the key used by the collaboration Gateway. */
 export function fileKeyOf(file: string): string {
@@ -30,6 +30,22 @@ export class GatewayFileApi {
     return this.client.post(
       `/uf/${fileKeyOf(file)}/universer-api/snapshot/${String(unitType(kind))}/unit/-/create`,
       { name }
+    )
+  }
+
+  /** Export a Trunk Unit head directly to Office/delimited bytes in the Gateway. */
+  exportOfficeUnit(
+    file: string,
+    unitId: string,
+    input: { readonly format: string; readonly worksheetId?: string; readonly tableId?: string },
+    signal?: AbortSignal
+  ): Promise<GatewayBinaryResponse> {
+    const query = new URLSearchParams({ format: input.format })
+    if (input.worksheetId !== undefined) query.set('worksheetId', input.worksheetId)
+    if (input.tableId !== undefined) query.set('tableId', input.tableId)
+    return this.client.getBinary(
+      `/uf/${fileKeyOf(file)}/units/${encodeURIComponent(unitId)}/export?${query}`,
+      signal
     )
   }
 }

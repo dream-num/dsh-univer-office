@@ -305,6 +305,33 @@ describe('import and export through the bundled exchange', () => {
       }
     )
 
+    it('exports a merged tool-imported Slide directly from trunk via the Gateway route', async () => {
+      const source = await readFile(repoPath('test', 'fixtures', 'exchange', 'slide-picture.pptx'))
+      const draft = await gateway.createWorktree('trunk-direct-export')
+      const imported = await importFile('trunk-slide.pptx', source, { worktreeId: draft })
+      await gateway.transition(draft, 'ready', 'ready')
+      await gateway.transition(draft, 'merge', 'merged')
+
+      const output = join(gateway.workspace, 'trunk-slide-out.pptx')
+      const exported = await gateway.service.exportUnitContent({
+        ...gateway.scoped,
+        unitId: imported.unitId,
+        output,
+        outputWorkspace: gateway.workspace
+      })
+      expect(exported.result).toMatchObject({
+        scope: 'trunk',
+        kind: 'slide',
+        unitId: imported.unitId,
+        outputPath: output
+      })
+      expectPicture(
+        await readFile(output),
+        'ppt/slides',
+        readZip(source).get('ppt/media/image1.png')!
+      )
+    })
+
     it('preserves the embedded picture when exporting a trunk Slide from the ribbon (#122)', async () => {
       const source = await readFile(repoPath('test', 'fixtures', 'exchange', 'slide-picture.pptx'))
       const fileID = await upload(
@@ -453,7 +480,9 @@ describe('import and export through the bundled exchange', () => {
         const lines = async () => (await readFile(output, 'utf8')).trim().split(/\r?\n/u)
         const firstRows = [
           ['商品', '数量', '小计'].join(delimiter),
-          [ext === 'csv' ? '"茶,包"' : '茶,包', '3', '6'].join(delimiter)
+          // Rust snapshot materialization writes integer formula results as f64 (`6.0`),
+          // which exchange-node CSV/TSV export prints verbatim via serde_json::Number.
+          [ext === 'csv' ? '"茶,包"' : '茶,包', '3', '6.0'].join(delimiter)
         ]
         expect(await lines()).toEqual(firstRows)
 

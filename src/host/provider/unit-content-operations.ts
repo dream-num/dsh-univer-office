@@ -18,8 +18,6 @@ import { GatewayFileApi, fileKeyOf } from '../adapters/gateway/file-api.ts'
 import { isRecord, mapUnits, type GatewayUnit } from '../adapters/gateway/mapping.ts'
 import { GatewayWorktreeApi } from '../adapters/gateway/worktree-api.ts'
 import type {
-  ExportUnitContentRequest,
-  ImportDocType,
   InspectUnitContentRequest,
   JsonValue,
   UniverOperationResult,
@@ -126,31 +124,6 @@ export class UnitContentOperations {
     }
   }
 
-  /** Export one Unit to a user-facing Office or delimited file. */
-  async export(
-    gateway: string,
-    request: ExportUnitContentRequest,
-    signal?: AbortSignal
-  ): Promise<UniverOperationResult> {
-    const target = await this.resolveTarget(
-      gateway,
-      request.file,
-      request.unitId,
-      request.worktreeId
-    )
-    const result = await this.worker.run(
-      {
-        ...target,
-        operation: 'export',
-        ...(request.worksheetId === undefined ? {} : { worksheetId: request.worksheetId }),
-        ...(request.tableId === undefined ? {} : { tableId: request.tableId }),
-        outputPath: resolveExportFile(request.output)
-      },
-      signal
-    )
-    return { ok: true, operation: 'export', file: request.file, result }
-  }
-
   /** Load one Unit snapshot for machine rendering. */
   async renderSource(
     gateway: string,
@@ -177,29 +150,6 @@ export class UnitContentOperations {
       )
     }
     return { unitType: value.unitType, unitData: value.unitData }
-  }
-
-  /** Import one Office file into a JSON Unit snapshot. */
-  import(
-    sourcePath: string,
-    docType: ImportDocType | undefined,
-    signal?: AbortSignal
-  ): Promise<{ readonly kind: UniverUnitKind; readonly snapshot: JsonValue }> {
-    const kind = importKind(sourcePath)
-    if (docType !== undefined && kind !== 'doc') {
-      throw new UniverError('docType only applies to .docx imports.', 'INVALID_REQUEST')
-    }
-    return this.worker
-      .run(
-        {
-          operation: 'import',
-          sourcePath,
-          unitType: unitType(kind),
-          ...(docType === undefined ? {} : { docType })
-        },
-        signal
-      )
-      .then((snapshot) => ({ kind, snapshot }))
   }
 
   /** Close every pooled runtime worker. */
@@ -229,25 +179,6 @@ export class UnitContentOperations {
       ...(worktreeId === undefined ? {} : { worktreeId })
     }
   }
-}
-
-function importKind(sourcePath: string): UniverUnitKind {
-  const extension = sourcePath.slice(sourcePath.lastIndexOf('.')).toLowerCase()
-  if (extension === '.xlsx' || extension === '.csv' || extension === '.tsv') return 'sheet'
-  if (extension === '.docx') return 'doc'
-  if (extension === '.pptx') return 'slide'
-  throw new UniverError(
-    'Import source must end in .xlsx, .csv, .tsv, .docx, or .pptx.',
-    'IMPORT_FORMAT_UNSUPPORTED'
-  )
-}
-
-function unitType(kind: UniverUnitKind): 1 | 2 | 3 | 5 | 6 {
-  if (kind === 'doc') return 1
-  if (kind === 'sheet') return 2
-  if (kind === 'slide') return 3
-  if (kind === 'base') return 5
-  return 6
 }
 
 function isUnitKind(value: JsonValue | undefined): value is UniverUnitKind {

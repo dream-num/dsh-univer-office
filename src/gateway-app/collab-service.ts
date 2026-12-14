@@ -179,6 +179,30 @@ export class CollabService {
     }
   }
 
+  public async materializeWorktreeUnit(
+    worktreeId: string,
+    unitId: string,
+    type: UniverType
+  ): Promise<ISnapshotWithBlocks> {
+    requireWorktree(this.runtime, worktreeId)
+    const unit = this._requireWorktreeUnit(worktreeId, unitId)
+    if (unit.type !== type) {
+      throw new Error(`Unit ${unitId} was not found with type ${String(type)}`)
+    }
+    const loadData = await this._getWorktreeLoadDataWithBlocks(
+      worktreeId,
+      unit.unitId,
+      unit.type,
+      unit.headRev
+    )
+    const materializer = new UnitSnapshotMaterializer(GATEWAY_UNIT_RUNTIME)
+    try {
+      return await materializer.materializeSnapshot(loadData)
+    } finally {
+      await materializer.dispose()
+    }
+  }
+
   public async createWorktree(agentId = '', name = ''): Promise<WorktreeRecord> {
     const worktreeId = newWorktreeId()
     const units = this.listUnits()
@@ -483,6 +507,53 @@ export class CollabService {
       })
     )
     return { unitId, type, name }
+  }
+
+  public async createWorktreeUnitFromSnapshot(
+    worktreeId: string,
+    input: { readonly snapshot: ISnapshot; readonly sheetBlocks?: readonly ISheetBlock[] },
+    name: string
+  ): Promise<WorktreeCreatedUnit> {
+    const worktree = requireWorktree(this.runtime, worktreeId)
+    if (worktree.status !== 'draft') {
+      throw new Error(`Worktree ${worktreeId} is not in draft status`)
+    }
+    const unitId = input.snapshot.unitID
+    if (typeof unitId !== 'string' || !unitId.trim() || unitId.length > 255) {
+      throw new Error('Invalid snapshot Unit ID')
+    }
+    await this.runtime.worktreeService.createUnitFromSnapshot(
+      {
+        worktreeID: worktreeId,
+        snapshot: input.snapshot,
+        ...(input.sheetBlocks === undefined ? {} : { sheetBlocks: [...input.sheetBlocks] })
+      },
+      callOptions('local', {
+        [UNIVERFILE_WORKTREE_METADATA_KEY]: { unitNames: { [unitId]: name } }
+      })
+    )
+    return { unitId, type: input.snapshot.type, name }
+  }
+
+  public storeImportedWorktreeAsset(input: {
+    readonly worktreeId: string
+    readonly unitId: string
+    readonly originalFilename: string
+    readonly mediaType: string
+    readonly bytes: Uint8Array
+  }): UniverfileAssetRecord {
+    const worktree = requireWorktree(this.runtime, input.worktreeId)
+    if (worktree.status !== 'draft') {
+      throw new CollabGatewayAssetScopeNotFoundError()
+    }
+    return this.runtime.assetStore.store({
+      unitId: input.unitId,
+      worktreeId: input.worktreeId,
+      originalFilename: input.originalFilename,
+      mediaType: input.mediaType,
+      bytes: input.bytes,
+      reuseInScope: true
+    })
   }
 
   public async submitWorktreeMutations(

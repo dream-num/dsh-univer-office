@@ -48,7 +48,11 @@ Gateway 通过 `@univer/univerfile-sqlite` 的 `openUniverfile()` 打开或新�
 - 仅对 `ready` worktree 开放。Gateway 调用 Collaboration SDK 的 `evaluateWorktreeUnitMerge`：主线已前进且 OT 成功时，返回将冻结草稿变更变换到当前 trunk head 后的静态 snapshot；主线未前进或 Unit 为 worktree 新建时，直接物化该 worktree head。
 - 冲突、已合入或已删除的 Unit 返回错误，不以草稿替代合并结果。HTTP 响应返回完整 snapshot；Sheet 与 Base 随响应携带 Sheet blocks，Doc、Slide 与 Board 省略。
 
-## Viewer 的主线 Office 交换
+## Office 交换（Viewer 主线与 Agent 同步导入导出）
+
+Gateway 是整个插件唯一持有 `@univerjs-pro/exchange-node` 的进程，同时承担两类 Office 转换入口：
+
+### 1. Viewer 的主线 Office 交换
 
 Viewer Ribbon 的交互式导入导出仅对主线开放：
 
@@ -56,8 +60,15 @@ Viewer Ribbon 的交互式导入导出仅对主线开放：
 - **导入与导出**：导入后直接以转换生成的 snapshot 创建 trunk Unit（保留快照中的 `unitID`），成功后发布 `unit_added` 事件；导出时由 SDK 物化 trunk head。DOCX 导入支持 `options.doc.docType`，默认 `traditional` 保留页面几何，`modern` 为无分页布局。
 - **资产访问边界**：临时交换文件由文件 runtime 的内存 File Service 托管；嵌入资源使用 `source=3` 持久化在 `.univer` 文件中。仅从已存储 trunk Unit 发起的导出可读取该 Unit 所属的嵌入资源，直接上传的 JSON 快照不具备本地资源或在线附件读取权限。
 
+### 2. Agent 工具的同步 Worktree / Trunk Office 交换
+
+Host 授权并读写本地文件后，通过字节流调用 Gateway 的同步 Office 路由（Gateway 不接受任意本地文件路径）：
+
+- **Worktree 导入**：`POST /uf/<enc>/worktrees/<worktreeId>/office-import?name=...&docType=...` 接收单个 multipart `file`，由 [direct-office-exchange.ts](../../src/gateway-app/exchange/direct-office-exchange.ts) 预留权威 `unitId`，调用 `importBufferToSnapshot` 并通过 `files.store` 将图片与内嵌 OLE 附件直接写入目标 `draft` worktree 的 `assetStore`，再经 `createWorktreeUnitFromSnapshot` 落盘并发布 `unit_added` 事件。
+- **Worktree / Trunk 导出**：`GET /uf/<enc>/worktrees/<worktreeId>/units/<unitId>/export?format=...` 与 `GET /uf/<enc>/units/<unitId>/export?format=...` 直接在 Gateway 内通过 `materializeWorktreeUnit` / `materializeUnit` 物化快照并调用 `exportSnapshotToBuffer` 输出字节流（无需启动 headless Collaboration Runtime），Sheet 导出保持 `FormulaCalculationMode.NO`，嵌入资源按 `(unitId, worktreeId)` 作用域从本地 `assetStore` 读取，外链 URL 图片使用透明像素占位且不发起外网请求。
+
 ## 源码与测试入口
 
 - Gateway 服务与路由：[server.ts](../../src/gateway-app/server.ts)、[gateway-file-runtime.ts](../../src/gateway-app/gateway-file-runtime.ts)、[transport/http.ts](../../src/gateway-app/transport/http.ts)、[collab-service.ts](../../src/gateway-app/collab-service.ts)
-- Exchange 与日志：[exchange/gateway-exchange-service.ts](../../src/gateway-app/exchange/gateway-exchange-service.ts)、[sdk-logger.ts](../../src/gateway-app/sdk-logger.ts)、[sdk-runtime.ts](../../src/gateway-app/sdk-runtime.ts)
+- Exchange 与日志：[exchange/gateway-exchange-service.ts](../../src/gateway-app/exchange/gateway-exchange-service.ts)、[exchange/direct-office-exchange.ts](../../src/gateway-app/exchange/direct-office-exchange.ts)、[sdk-logger.ts](../../src/gateway-app/sdk-logger.ts)、[sdk-runtime.ts](../../src/gateway-app/sdk-runtime.ts)
 - 测试：[SQLite 与 Gateway 单元测试](../../test/unit/gateway-univerfile.test.ts)、[比较集成测试](../../test/integration/worktree-comparison.test.ts)、[格式往返测试](../../test/integration/exchange.test.ts)
