@@ -1,120 +1,102 @@
-name: Release to npm
+name: Release to Insider NPM
+run-name: Release dsh-univer-office (${{ inputs.channel }} ${{ inputs.version || github.ref_name }})
 
-run-name: ${{ inputs.latest_version && format('Set npm latest to {0}', inputs.latest_version) || format('Release {0} to npm{1}', inputs.version || github.ref_name, inputs.dry_run && ' (dry-run)' || '') }}
+# Standard Stage 1 Insider NPM release workflow:
+# - Never triggers on tag push and never creates a Git tag.
+# - Candidate releases use the exact committed version in package.json (overrides rejected).
+# - Immutable vX.Y.Z Git tags are created only by promote-public.yml after public npm promotion succeeds.
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
+      channel:
+        description: "Release channel (candidate: main/release/* from package.json | insiders: main | dev: feature branch)"
+        required: true
+        type: choice
+        default: candidate
+        options:
+          - candidate
+          - insiders
+          - dev
       version:
-        description: Version to publish (e.g. 0.2.0-alpha). Leave empty to use package.json.
+        description: "Optional version override (insiders/dev only; leave empty to auto-derive; forbidden in candidate)"
         required: false
         type: string
-      dry_run:
-        description: Build and verify without publishing
-        required: false
-        type: boolean
-        default: true
-      latest_version:
-        description: Existing npm version to assign to the latest dist-tag; skips the release job.
-        required: false
-        type: string
+        default: ""
 
 permissions:
   contents: read
   id-token: write
 
 concurrency:
-  group: dsh-univer-office-release
+  group: dsh-univer-office-release-${{ inputs.channel }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  retag-latest:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.latest_version != '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-      TARGET_VERSION: ${{ inputs.latest_version }}
-
-    steps:
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          registry-url: https://registry.npmjs.org
-
-      - name: Validate published version
-        shell: bash
-        run: |
-          if [[ ! "$TARGET_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid npm version: $TARGET_VERSION" >&2
-            exit 1
-          fi
-          PUBLISHED_VERSION="$(npm view "dsh-univer-office@$TARGET_VERSION" version --registry=https://registry.npmjs.org/)"
-          test "$PUBLISHED_VERSION" = "$TARGET_VERSION"
-
-      - name: Set npm latest dist-tag
-        run: npm dist-tag add "dsh-univer-office@$TARGET_VERSION" latest --registry=https://registry.npmjs.org/
-
-      - name: Verify npm latest dist-tag
-        shell: bash
-        run: |
-          for attempt in {1..10}; do
-            LATEST_VERSION="$(npm view dsh-univer-office dist-tags.latest --registry=https://registry.npmjs.org/)"
-            if [ "$LATEST_VERSION" = "$TARGET_VERSION" ]; then
-              exit 0
-            fi
-            echo "Waiting for npm dist-tag propagation ($attempt/10): latest is $LATEST_VERSION"
-            sleep 3
-          done
-          echo "npm latest did not converge to $TARGET_VERSION" >&2
-          exit 1
-
-      - name: Summary
-        run: |
-          echo "## npm latest dist-tag" >> "$GITHUB_STEP_SUMMARY"
-          echo "- package: dsh-univer-office" >> "$GITHUB_STEP_SUMMARY"
-          echo "- latest: $TARGET_VERSION" >> "$GITHUB_STEP_SUMMARY"
-
-  release:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.latest_version == '' }}
+  publish:
+    name: publish
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup pnpm and Node.js
+        uses: pnpm/setup@v2
         with:
-          node-version: 24
-          cache: pnpm
-          registry-url: https://registry.npmjs.org
+          runtime: node@24
+          cache: true
+          install: false
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Resolve version
-        id: version
+      - name: Resolve release version
+        id: resolve
         shell: bash
+        env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_VERSION: ${{ inputs.version }}
+          GIT_SHA: ${{ github.sha }}
         run: |
-          if [ -n "${{ inputs.version }}" ]; then
-            # Input overrides package.json (e.g. re-publishing a bumped version).
-            node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json'));p.version='${{ inputs.version }}';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
-          fi
-          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          node --input-type=module -e '
+            import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+
+            const channel = (process.env.INPUT_CHANNEL || "").trim();
+            const override = (process.env.INPUT_VERSION || "").trim().replace(/^v/, "");
+            const pkgPath = "package.json";
+            const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+            let version = String(pkg.version || "").trim();
+
+            if (channel === "candidate") {
+              if (override) {
+                throw new Error("Version override is forbidden in candidate channel; commit the target version in package.json first.");
+              }
+              if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.[0-9A-Za-z.-]+)?$/.test(version)) {
+                throw new Error(`package.json version "${version}" is not a promotable candidate SemVer.`);
+              }
+            } else if (channel === "insiders" || channel === "dev") {
+              if (override) {
+                version = override;
+              } else {
+                const base = version.split("-")[0];
+                const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+                const shortSha = (process.env.GIT_SHA || "").slice(0, 7);
+                version = `${base}-${channel}.${stamp}-${shortSha}`;
+              }
+              pkg.version = version;
+              writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n");
+            } else {
+              throw new Error(`Unsupported channel: ${channel}`);
+            }
+
+            console.log(`Resolved ${channel} release version: ${version}`);
+            appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+          '
 
       - name: Test
         run: pnpm run test
@@ -122,32 +104,28 @@ jobs:
       - name: Build and stage the published package
         run: bash scripts/build-dist.sh
 
-      - name: Publish to npm
-        if: ${{ !inputs.dry_run }}
+      - name: Collect pre-packed tarball
         shell: bash
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          if [[ "$VERSION" == *"-"* ]]; then
-            NPM_TAG="alpha"
-          else
-            NPM_TAG="latest"
-          fi
-          npm publish --access public --tag "$NPM_TAG" ./dist/univer
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          set -euo pipefail
+          rm -rf .release-tarballs
+          mkdir -p .release-tarballs
+          cp dist/dsh-univer-office-*.tgz .release-tarballs/
 
-      - name: Summary
-        run: |
-          echo "## Release ${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- dry-run: ${{ inputs.dry_run }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- published: ${{ inputs.dry_run && 'no' || 'yes' }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish to Insider NPM
+        uses: dream-num/release-actions/publish-npm-insider@v1
+        with:
+          tarballs-dir: .release-tarballs
+          channel: ${{ inputs.channel }}
+          version: ${{ steps.resolve.outputs.version }}
 
-      - name: Notify Public NPM release channel
-        if: always() && !inputs.dry_run
+      - name: Notify Insider NPM release channel
+        if: always()
         continue-on-error: true
         uses: dream-num/release-actions/notify-release@v1
         with:
-          event: public-promote
+          event: insider-publish
           status: ${{ job.status }}
           product: dsh-univer-office
-          version: ${{ steps.version.outputs.version }}
+          version: ${{ steps.resolve.outputs.version }}
+          channel: ${{ inputs.channel }}
