@@ -34,8 +34,9 @@ description: 在已安装 dsh-univer-office 的真实 DSH 桌面端或 Web Profi
 
 ## 2. 确认环境，建立临时工作区
 
-- 记录目标 DSH 版本、Profile、插件版本和构建 commit。桌面端可能自带另一版 CLI，安装时用与目标应用配套的启动器；可从启动器的 `--version` 和目标 Profile 的 `package.json` 核对。浮窗与审阅卡片还受该 Profile 的用户偏好控制，记录实际开关。
+- 记录目标 DSH 版本、Profile、插件版本和构建 commit。桌面端可能自带另一版 CLI，安装时用与目标应用配套的启动器；可从启动器的 `--version` 和目标 Profile 的 `package.json` 核对。浮窗与审阅卡片还受插件偏好控制，在「插件 → 已安装插件 → `dsh-univer-office`」记录 `自动打开实时预览` 与 `在会话中显示审阅卡片` 的实际开关。
 - 需要验收本地安装包时，从目标 checkout 运行 `bash scripts/build-dist.sh`，把这次生成的 `dist/dsh-univer-office-<version>.tgz` 复制到持久目录，文件名带 commit，以区分相同插件版本的多次构建。用目标启动器运行 `dsh plugin --profile <profile> add <tgz 的绝对路径>`。正常重启对应应用，再对照安装目录中 `node_modules/dsh-univer-office/lib/build-info.json` 的 commit 和源码的 `git rev-parse HEAD`。[构建与发布](../../../docs/operations/build-and-release.md)
+- 在 macOS / Windows 上用浏览器自动化验收 Web Profile 时，启动命令附带一个非 loopback 的 `--trusted-host`（如 `dsh --profile <profile> --no-open --port 0 --trusted-host dsh.local`），并在进入页面前确认首页 HTML 注入了 `__DSH_DIRECTORY_PICKER_BACKEND__` 的 `{"kind":"browse"}`（`localhost` 仍属 loopback，会保持原生系统选择器 `NSOpenPanel` 导致浏览器点击「添加工作区…」时卡死）。启用 `browse` 后，直接在网页内目录弹窗点「编辑路径」填入临时目录绝对路径并打开。
 
 每次验收在系统临时目录中新建专用目录，记录其绝对路径。例如运行以下命令，使用打印出的路径在 DSH 添加测试工作区：
 
