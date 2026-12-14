@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, type Fiber } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import {
   createDetachedSession,
@@ -14,6 +14,7 @@ import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { SkillRegistry } from '@deepseek-ai/dsh-skill'
 import * as ToolSkill from '@deepseek-ai/dsh-tool-skill'
+import { defineTool } from '@deepseek-ai/dsh-tools'
 import { expect, it, onTestFinished } from 'vitest'
 import { importHostBundle } from '../support/paths.ts'
 
@@ -188,4 +189,48 @@ it('removes tools and activation listeners on unload and can activate again afte
   expect(await admitted(ctx, agent)).toEqual([])
   await turn(agent, '/univer')
   expect(await admitted(ctx, agent)).toEqual(TOOL_NAMES)
+})
+
+it('exposes every tool unconditionally when activationSkills is empty (#200)', async () => {
+  const { ctx, agent } = await harness(false, [])
+  expect(await admitted(ctx, agent)).toEqual(TOOL_NAMES)
+  // An Agent not registered with ctx.agents still sees directly registered tools.
+  const unregistered = {
+    ctx,
+    options: { provider: 'fixture', model: 'fixture' },
+    session: { requestHeader: () => undefined }
+  } as unknown as Agent
+  expect(await admitted(ctx, unregistered)).toEqual(TOOL_NAMES)
+})
+
+it('detects tool name conflicts at load time before exposing the registry (#200)', async () => {
+  const ctx = new Context()
+  let toolsFiber: Fiber | undefined
+  ctx.on('internal/plugin', (fiber) => {
+    if (fiber.name === 'univer-tools') toolsFiber = fiber
+  })
+  onTestFinished(async () => {
+    await ctx.fiber.dispose()
+  })
+  await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
+  await ctx.plugin(SkillRegistry)
+  ctx.tools.register(
+    defineTool({
+      name: 'univer_status',
+      description: 'Pre-existing colliding tool.',
+      parameters: {},
+      output: {
+        schema: { type: 'object', additionalProperties: false, properties: {} },
+        render: () => [{ type: 'text', text: 'ok' }]
+      },
+      async execute() {
+        return {}
+      }
+    })
+  )
+  const plugin = await importHostBundle()
+  await ctx.plugin(plugin, { telemetry: false })
+  expect(toolsFiber).toBeDefined()
+  await expect(toolsFiber!.await()).rejects.toThrow(/univer_status/)
+  expect(ctx.tools.getAll().map((tool) => tool.name)).not.toContain('univer_new')
 })

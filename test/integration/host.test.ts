@@ -1,13 +1,11 @@
 // Host browser protocol and tools over the built Host bundle: a real node:http server around the
 // generated router, with a deterministic service double. No global CLI or existing demo file.
-import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { SessionId } from '@deepseek-ai/dsh-session'
 import { LlmAdapter, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -245,22 +243,16 @@ describe('browser routes and tools', () => {
       gatewayRequestTimeoutMs: 50,
       skills: false
     })
-    const id = SessionId(randomUUID())
     owner = {
-      id,
       ctx: toolContext,
       options: { provider: 'host', model: 'vision' },
       session: {
-        id,
         header: { cwd: workspace },
         requestHeader() {
           return { config: { provider: 'host', model: 'vision' } }
         }
       }
     }
-    // DSH 0.3 routes tools per Agent. Publishing the owner through the Agent registry lets the
-    // activation gate add the tool set to this exact identity, as it does for real Agents.
-    await toolContext.agents.register(owner)
   })
 
   afterAll(async () => {

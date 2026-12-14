@@ -1,13 +1,12 @@
 import childProcess from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { LlmAdapter, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
-import { SessionId } from '@deepseek-ai/dsh-session'
 import puppeteer, { launch } from 'puppeteer-core'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { renderBrowserPath } from '../support/browser.ts'
@@ -199,20 +198,6 @@ describe('rendering through the bundled render machine', () => {
       })
       context.llm.registerAdapter(['host'], new ImageCapableAdapter())
       await context.plugin(gateway.plugin, { gatewayPort: gateway.port, skills: false })
-      const agentId = SessionId(randomUUID())
-      const screenshotAgent: any = {
-        id: agentId,
-        ctx: context,
-        options: { provider: 'host', model: 'vision' },
-        session: {
-          id: agentId,
-          header: { cwd: gateway.workspace },
-          requestHeader() {
-            return { config: { provider: 'host', model: 'vision' } }
-          }
-        }
-      }
-      await context.agents.register(screenshotAgent)
       const batch = await context.tools.execute({
         signal: new AbortController().signal,
         calls: [
@@ -229,9 +214,17 @@ describe('rendering through the bundled render machine', () => {
             })
           }
         ],
-        // A minimal registered agent owner: DSH 0.3 routes tools per Agent, so the owner
-        // must have an identity in the Agent registry for the tool gate to add its tool set.
-        agent: screenshotAgent
+        // A minimal agent owner: the tool reads only the workspace and the model's modalities.
+        agent: {
+          ctx: context,
+          options: { provider: 'host', model: 'vision' },
+          session: {
+            header: { cwd: gateway.workspace },
+            requestHeader() {
+              return { config: { provider: 'host', model: 'vision' } }
+            }
+          }
+        } as never
       })
       const result = batch.results[0]!.result
       expect(result.isError, JSON.stringify(result)).toBe(false)

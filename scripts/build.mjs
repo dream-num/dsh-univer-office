@@ -99,7 +99,7 @@ if (target === 'all' || target === 'lib') {
       }
     ],
     platform: 'node',
-    target: 'node22',
+    target: 'node24',
     format: 'esm',
     sourcemap: false,
     legalComments: 'none',
@@ -144,7 +144,7 @@ if (target === 'all' || target === 'lib') {
     outfile: 'lib/telemetry-entry.js',
     bundle: true,
     platform: 'node',
-    target: 'node22',
+    target: 'node24',
     format: 'esm',
     legalComments: 'none',
     sourcemap: false
@@ -200,7 +200,7 @@ if (target === 'all' || target === 'worker') {
     packages: 'bundle',
     external: workerExternal,
     platform: 'node',
-    target: 'node22.19',
+    target: 'node24.22',
     format: 'esm',
     // @univerjs-pro/exchange-node's ESM entry re-exports its CJS build, so the workers would
     // otherwise bundle the ESM and CJS builds of every Univer package it reaches (+31 MB).
@@ -251,7 +251,7 @@ if (target === 'all' || target === 'gateway') {
     alias: gatewayAlias,
     external: gatewayExternal,
     platform: 'node',
-    target: 'node22',
+    target: 'node24',
     format: 'cjs',
     legalComments: 'none',
     sourcemap: false,
