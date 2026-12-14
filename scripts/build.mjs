@@ -184,8 +184,7 @@ if (target === 'all' || target === 'worker') {
     ...builtinModules.map((id) => `node:${id}`),
     ...builtinModules,
     '@univerjs-pro/cli-assets',
-    '@univerjs-pro/engine-formula-rust-binding',
-    '@univerjs-pro/exchange-node-binding'
+    '@univerjs-pro/engine-formula-rust-binding'
   ]
   await build({
     entryPoints: {
@@ -202,11 +201,9 @@ if (target === 'all' || target === 'worker') {
     platform: 'node',
     target: 'node24.22',
     format: 'esm',
-    // @univerjs-pro/exchange-node's ESM entry re-exports its CJS build, so the workers would
-    // otherwise bundle the ESM and CJS builds of every Univer package it reaches (+31 MB).
-    // Resolve Univer packages as CJS, as the Gateway does. CJS code calls require() for Node
-    // built-ins and exchange-node resolves its native binding from __filename; neither exists
-    // in ESM output, so every worker file defines them from its own module URL.
+    // Resolve Univer packages as CJS so the worker bundles stay single-copy, matching the Gateway.
+    // CJS code calls require() for Node built-ins and resolves native bindings from __filename;
+    // neither exists in ESM output, so every worker file defines them from its own module URL.
     banner: {
       js: [
         "import { createRequire as __workerCreateRequire } from 'node:module'",

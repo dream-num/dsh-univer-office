@@ -18,6 +18,12 @@ import type {
 } from '../contract/index.js'
 import { CollabGatewayAssetScopeNotFoundError } from '../assets/errors.js'
 import { MAX_UNIVERFILE_ASSET_BYTES } from '@univer/univerfile-sqlite'
+import {
+  DirectOfficeExchangeError,
+  exportOfficeBuffer,
+  importWorktreeOfficeBuffer,
+  type DirectOfficeDocType
+} from '../exchange/direct-office-exchange.js'
 import { ExchangeHttpError, MAX_EXCHANGE_FILE_BYTES } from '../exchange/gateway-exchange-service.js'
 import type { Univerfile, UniverfileManager } from '../univerfile-manager.js'
 import {
@@ -276,6 +282,18 @@ async function dispatch(
       return
     }
 
+    // Direct Trunk Office export: `GET /uf/<enc>/units/<unitId>/export?format=...`
+    if (rest.length === 3 && rest[0] === 'units' && rest[2] === 'export' && method === 'GET') {
+      await handleDirectOfficeExport(
+        univerfile,
+        undefined,
+        decodeURIComponent(rest[1] ?? ''),
+        url,
+        res
+      )
+      return
+    }
+
     for (const route of ROUTES) {
       if (route.method !== method) {
         continue
@@ -426,6 +444,54 @@ async function handleWorktrees(
       error: { code: 1, message: '' },
       units: collab.worktreeUnits(worktreeId)
     })
+    return
+  }
+
+  // Direct Worktree Office import: `POST /uf/<enc>/worktrees/<worktreeId>/office-import?name=...`
+  if (sub.length === 1 && sub[0] === 'office-import' && method === 'POST') {
+    try {
+      const worktree = collab.worktrees.getWorktree(worktreeId)
+      requireDraftWorktree(worktreeId, worktree?.status ?? 'missing')
+      const uploaded = await receiveSingleMultipartFile(
+        req,
+        MAX_EXCHANGE_FILE_BYTES,
+        'Office import'
+      )
+      const name = url.searchParams.get('name') ?? ''
+      const rawDocType = url.searchParams.get('docType')
+      const docType = parseDirectDocType(rawDocType)
+      const created = await importWorktreeOfficeBuffer(collab, {
+        worktreeId,
+        name,
+        filename: uploaded.filename,
+        bytes: uploaded.bytes,
+        ...(docType === undefined ? {} : { docType })
+      })
+      univerfile.events.emit(worktreeId, {
+        type: 'unit_added',
+        unitId: created.unitId,
+        unitType: created.type as UnitType,
+        name: created.name
+      })
+      sendJson(res, 200, {
+        error: { code: 1, message: '' },
+        ...created
+      })
+    } catch (error) {
+      sendDirectOfficeError(res, error)
+    }
+    return
+  }
+
+  // Direct Worktree Office export: `GET /uf/<enc>/worktrees/<worktreeId>/units/<unitId>/export?format=...`
+  if (sub.length === 3 && sub[0] === 'units' && sub[2] === 'export' && method === 'GET') {
+    await handleDirectOfficeExport(
+      univerfile,
+      worktreeId,
+      decodeURIComponent(sub[1] ?? ''),
+      url,
+      res
+    )
     return
   }
 
@@ -1116,6 +1182,76 @@ function unitKind(type: UnitType): 'doc' | 'sheet' | 'slide' | 'base' | 'board' 
   if (type === 3) return 'slide'
   if (type === 5) return 'base'
   return 'board'
+}
+
+async function handleDirectOfficeExport(
+  univerfile: Univerfile,
+  worktreeId: string | undefined,
+  unitId: string,
+  url: URL,
+  res: ServerResponse
+): Promise<void> {
+  try {
+    if (unitId.length === 0) {
+      throw new DirectOfficeExchangeError(
+        400,
+        'INVALID_REQUEST',
+        'unitId must be a non-empty string.'
+      )
+    }
+    const format = url.searchParams.get('format') ?? ''
+    const worksheetId = url.searchParams.get('worksheetId') ?? undefined
+    const tableId = url.searchParams.get('tableId') ?? undefined
+    const exported = await exportOfficeBuffer(univerfile.collab, {
+      unitId,
+      ...(worktreeId === undefined ? {} : { worktreeId }),
+      format,
+      ...(worksheetId === undefined ? {} : { worksheetId }),
+      ...(tableId === undefined ? {} : { tableId })
+    })
+    res.writeHead(200, {
+      'content-type': exported.mediaType,
+      'content-length': String(exported.bytes.byteLength),
+      'x-univer-unit-type': String(exported.type),
+      'x-univer-unit-kind': exported.kind,
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff'
+    })
+    res.end(exported.bytes)
+  } catch (error) {
+    sendDirectOfficeError(res, error)
+  }
+}
+
+function parseDirectDocType(raw: string | null): DirectOfficeDocType | undefined {
+  if (raw === null || raw === '') return undefined
+  if (raw === 'traditional' || raw === 'modern') return raw
+  throw new DirectOfficeExchangeError(
+    400,
+    'INVALID_REQUEST',
+    'docType must be traditional or modern.'
+  )
+}
+
+function sendDirectOfficeError(res: ServerResponse, error: unknown): void {
+  if (error instanceof DirectOfficeExchangeError) {
+    sendJson(res, error.status, {
+      error: { code: 0, errorCode: error.code, message: error.message },
+      ok: false
+    })
+    return
+  }
+  if (error instanceof AssetHttpError) {
+    sendJson(res, error.status, {
+      error: { code: 0, errorCode: 'INVALID_REQUEST', message: error.message },
+      ok: false
+    })
+    return
+  }
+  sendJson(res, 400, {
+    error: { code: 0, errorCode: 'OFFICE_EXCHANGE_FAILED', message: asMessage(error) },
+    ok: false
+  })
 }
 
 function asMessage(error: unknown): string {

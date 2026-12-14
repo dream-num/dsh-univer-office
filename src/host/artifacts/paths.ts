@@ -7,8 +7,8 @@ export const GATEWAY_ENTRY = fileURLToPath(new URL('../artifacts/gateway.cjs', i
 export const VIEWER_ROOT = fileURLToPath(new URL('../artifacts/viewer/', import.meta.url))
 
 /**
- * Bundled one-shot worker for Office import and export. With the runtime pool disabled it also
- * serves inspection, execution, and render-source reads.
+ * Bundled fallback one-shot worker for inspection, execution, and render-source reads when the
+ * runtime pool is disabled.
  */
 export const UNIT_CONTENT_WORKER_ENTRY = fileURLToPath(
   new URL('../artifacts/unit-content-worker.mjs', import.meta.url)
@@ -25,12 +25,13 @@ export const RENDER_MACHINE_ROOT = fileURLToPath(
   new URL('../artifacts/render-machine/', import.meta.url)
 )
 
-// The worker and gateway resolve their native dependencies (@univerjs-pro/exchange-node-binding,
-// engine-formula-rust-binding) through this plugin's own node_modules. The bindings are
-// never declared anywhere in this repository — the published manifest declares their wrappers
-// (@univerjs-pro/engine-formula-rust, @univerjs-pro/exchange-node) at the SDK baseline and npm
-// installs the bindings transitively, while the dev workspace hoists them via publicHoistPattern
-// because the bundles embed the wrapper code instead of resolving through a wrapper package.
+// The worker and gateway resolve their native dependencies (engine-formula-rust-binding for both,
+// @univerjs-pro/exchange-node-binding for the gateway) through this plugin's own node_modules. The
+// bindings are never declared anywhere in this repository — the published manifest declares their
+// wrappers (@univerjs-pro/engine-formula-rust, @univerjs-pro/exchange-node) at the SDK baseline
+// and npm installs the bindings transitively, while the dev workspace hoists them via
+// publicHoistPattern because the bundles embed the wrapper code instead of resolving through a
+// wrapper package.
 
 /** This plugin's node_modules root — the NODE_PATH for spawned worker/gateway processes. */
 export const PLUGIN_NODE_MODULES = fileURLToPath(new URL('../../node_modules/', import.meta.url))
