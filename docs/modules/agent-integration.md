@@ -4,9 +4,10 @@ Host 通过 `univer-tools`（Tools Consumer）向 DSH 模型注册领域工具�
 
 ## 工具集合与按需披露
 
-插件向 `ctx.tools` 纳入一个 `AgentToolRegistry`，全部 14 个 `univer_*` 工具都注册在该注册表中：`univer_new`、`univer_status`、`univer_worktree`、`univer_unit`、`univer_import`、`univer_inspect`、`univer_execute`、`univer_export`、`univer_lint`、`univer_compile_svg`、`univer_print_pdf`、`univer_api`、`univer_resources`、`univer_screenshot`。注册表进入共享目录，限制与顺序配置可以引用这些工具；每个 Agent 实际可见的名称由下述门控单独维护。
+插件提供全部 14 个 `univer_*` 工具：`univer_new`、`univer_status`、`univer_worktree`、`univer_unit`、`univer_import`、`univer_inspect`、`univer_execute`、`univer_export`、`univer_lint`、`univer_compile_svg`、`univer_print_pdf`、`univer_api`、`univer_resources`、`univer_screenshot`。
 
-DSH 0.3 移除了步骤级 `register(tool, { when })` 钩子，改为按 Agent 过滤。门控通过 `registry.set(agent, names)` 增删每个 Agent 的工具集，而不是在注册时附加条件。
+- 启用技能门控（默认）时，先将全部 14 个定义注册到同一个 `AgentToolRegistry`，再调用 `ctx.tools.include(registry)` 纳入共享目录（从而在加载期检查重名冲突，并让限制与顺序配置可以引用这些工具）；每个 Agent 实际可见的名称由下述门控通过 `registry.set(agent, names)` 维护。
+- 关闭技能门控（`skills: false` 或 `activationSkills: []`）时，全部工具直接通过 `ctx.tools.register()` 常驻注册，所有 Agent 无条件可见，不经过 `AgentToolRegistry`。
 
 ### 延迟披露门控（`activationGate`）
 
@@ -15,18 +16,18 @@ DSH 0.3 移除了步骤级 `register(tool, { when })` 钩子，改为按 Agent �
 | 条件 | 行为 |
 | --- | --- |
 | 默认（`skills: true` 且 `activationSkills` 非空） | 会话未激活时该 Agent 的工具集为空；激活后从**下一步**起为该 Agent 加入全部 14 个 `univer_*` 工具 |
-| `skills: false` 或 `activationSkills: []` | 每个 Agent（含插件加载时已存在的 Agent）无条件加入全部工具 |
+| `skills: false` 或 `activationSkills: []` | 直接注册在 `ctx.tools`，所有 Agent 无条件可见全部工具 |
 
 满足以下任一条件即视为当前 `Agent` 已激活：
 
-1. **模型调用技能**：监听 `tools/result`，当 `skill` 工具调用成功且 `arguments.name` 命中 `activationSkills`（默认包含 `skills/` 下全部 12 个内置技能）时，在内存 `WeakSet<Agent>` 中标记该 Agent 并同步其工具集。
-2. **用户显式调用技能**：通过可选 `agents` 服务监听 `session/event`，当收到 `user/message` 且 `source.kind === 'skill-invocation'`、名称命中 `activationSkills` 时，查找当前会话 Agent 并核对 `agent.session === session` 后标记并同步。
+1. **模型调用技能**：监听 `tools/result`，当 `skill` 工具调用成功且 `arguments.name` 命中 `activationSkills`（默认包含 `skills/` 下全部 12 个内置技能）时，为该 Agent 加入全部工具。
+2. **用户显式调用技能**：通过可选 `agents` 服务监听 `session/event`，当收到 `user/message` 且 `source.kind === 'skill-invocation'`、名称命中 `activationSkills` 时，查找当前会话 Agent 并核对 `agent.session === session` 后加入全部工具。
 3. **会话恢复 / 分叉兜底**：检查 `agent.session.requestHeader()?.tools` 是否已声明任一 `univer_*` 工具。
 
 边界说明：
 
-- 新 Agent 在 `agent/created` 时同步；插件加载时已存在的 Agent（恢复、分叉）通过 `agents.list()` 补同步。内存标记随 `agent/disposed` 清理，事件监听随所属 fiber 卸载。
-- 当执行器为 PTC 时，请求头只携带 `run_code`，进程重启导致内存标记丢失后需要重新加载任一激活技能。
+- 新 Agent 在 `agent/created` 时检查请求头恢复；插件加载时已存在的 Agent（恢复、分叉）通过 `agents.list()` 补恢复。`AgentToolRegistry` 内部按 `WeakMap<Agent, ...>` 持有状态，Agent 销毁后自动回收；注册与事件监听随所属 fiber 卸载。
+- 当执行器为 PTC 时，请求头只携带 `run_code`，进程重启导致内存状态丢失后需要重新加载任一激活技能。
 
 ## 工具执行、错误与审批契约
 
