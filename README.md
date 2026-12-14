@@ -9,7 +9,7 @@
 English · [简体中文](README.zh-CN.md)
 
 [![npm](https://img.shields.io/npm/v/dsh-univer-office)](https://www.npmjs.com/package/dsh-univer-office)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.19-339933?logo=node.js&logoColor=white)](package.json)
+[![Node.js](https://img.shields.io/badge/Node.js-24.22.3%2B%20%7C%2026.13.1%2B-339933?logo=node.js&logoColor=white)](package.json)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 `dsh-univer-office` is the Univer office plugin for DeepSeek Harness (DSH). Tell the agent what you need and it can create or edit spreadsheets, documents, presentations, multidimensional tables, and canvases, or work with existing Excel, Word, and PowerPoint files. Every change is verified and stays in the conversation for you to preview, approve, or discard.
@@ -107,7 +107,7 @@ Every content type supports isolated draft editing, side-by-side semantic compar
 
 ### 1. Install the plugin
 
-Supported DSH versions follow the peer dependency ranges in [package.json](package.json), starting at `0.2.0-rc.1`.
+Supported DSH versions follow the peer dependency ranges in [package.json](package.json), starting at `0.3.0-rc.1`.
 
 If DSH is running, first press **Ctrl+C** in the terminal that started it. You can run the installation command while DSH is running, but the current DSH process will not load the new plugin automatically.
 
@@ -184,7 +184,7 @@ DSH selects these tools automatically; you normally do not need to call them man
 
 Local paths are relative to the session working directory or absolute. With DSH's sandbox policy active, tools can read Host-readable inputs outside the workspace. In `workspace-write`, destinations must be under a DSH writable root (workspace, granted directories where supported, or platform temporary directories). `read-only` permits queries and inspection and blocks document edits, exports and screenshots. `danger-full-access` permits writes wherever the Host can write. For example, you can import a spreadsheet from a sibling directory into a draft in your workspace. Opening an interactive Viewer requires write access to the original. Hosts without the policy service retain workspace-only access.
 
-- DeepSeek Harness and Node.js `>=22.19.0`.
+- DeepSeek Harness and Node.js `^24.22.3 || >=26.13.1`.
 - The file-tree preview needs no extra plugin: it registers a tab type on DSH's right sidebar and claims `dsh-resource://file/**` addresses ending in `.univer`. While `dsh-better-sidebar` (`^0.19.0`) is installed it takes over file addresses at the same priority with a broader pattern, so the preview is registered as one of its file viewers instead — both shapes are covered, and only one ever applies.
 - Opening a legacy `.univer` file upgrades it in place to v3, even during a query in a read-only DSH session. The Host needs filesystem permission to create a backup beside the original and replace the file after migration and validation succeed. Failed upgrades leave the original unchanged. Opening the same unchanged file again reuses that backup instead of writing another copy.
 - Screenshots, PDF printing, Slide layout checks, and SVG text measurement need a local Chromium-family browser. Chrome/Chromium and Microsoft Edge are detected automatically; set the `browserExecutablePath` option or the `UNIVER_RENDER_BROWSER` environment variable to point at a specific executable (for example Edge on Windows).
@@ -235,7 +235,7 @@ dsh plugin --profile web remove dsh-univer-office
 
 This project is a standard [DSH bundle](https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/user/develop/basic/publish.md). Its Host composes the Univer Service Provider, Tools Consumer, webServer Consumer, and Skill Provider. The bundle includes its Gateway, Viewer, pooled Collaboration Runtime Workers, headless Unit Content Worker, and Slide render machine. Start with the [architecture overview and module index](docs/architecture.md) to understand how these components work together.
 
-The project requires Node.js `>=22.19.0` and `pnpm@11.23.0`.
+The project requires Node.js `^24.22.3 || >=26.13.1` and `pnpm@11.23.0`.
 
 ```sh
 pnpm install

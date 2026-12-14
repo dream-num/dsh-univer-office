@@ -5,12 +5,13 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import {
+  createDetachedSession,
   mountAgentLoopTestDependencies,
   mountAgentLoopTestHarness
 } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { createUserMessage, LlmAdapter } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { SkillRegistry } from '@deepseek-ai/dsh-skill'
 import * as ToolSkill from '@deepseek-ai/dsh-tool-skill'
 import { expect, it, onTestFinished } from 'vitest'
@@ -100,20 +101,12 @@ function toolNames(request: GenerateOptions | undefined): string[] {
 }
 
 async function admitted(ctx: Context, agent: Agent): Promise<string[]> {
-  const toolSet = await ctx.tools.resolve({
-    agent,
-    modelSelection: { provider: 'fixture', model: 'fixture' },
-    signal: new AbortController().signal
-  })
-  try {
-    return ctx.tools
-      .schemas(agent, toolSet)
-      .map((tool) => tool.name)
-      .filter((name) => name.startsWith('univer_'))
-      .toSorted()
-  } finally {
-    toolSet.dispose()
-  }
+  // DSH 0.3 removed resolve()/schemas()/ResolvedToolSet; getAll(agent) is the supported read.
+  return ctx.tools
+    .getAll(agent)
+    .map((tool) => tool.name)
+    .filter((name) => name.startsWith('univer_'))
+    .toSorted()
 }
 
 it.each(['univer', 'univer-sheet', 'office-xlsx'])(
@@ -161,7 +154,7 @@ it.each(['/other', '/missing-skill', 'Please discuss Univer'])(
 
 it('ignores skill events from a different Session with the same ID (#159)', async () => {
   const { ctx, agent } = await harness()
-  const stale = Session.create(agent.session.id)
+  const stale = await createDetachedSession(ctx, { id: agent.session.id })
   const event = stale.append(
     'user/message',
     createUserMessage({

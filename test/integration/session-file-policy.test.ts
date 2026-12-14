@@ -19,7 +19,7 @@ import {
   mountAgentLoopTestHarness
 } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SandboxPolicy, { setSandboxMode } from '@deepseek-ai/dsh-sandbox-policy'
-import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { startGateway, type GatewayHarness } from '../support/gateway.ts'

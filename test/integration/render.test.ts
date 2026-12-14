@@ -1,13 +1,13 @@
 import childProcess from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { LlmAdapter, ToolCallId } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import puppeteer, { launch } from 'puppeteer-core'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { renderBrowserPath } from '../support/browser.ts'
@@ -15,6 +15,18 @@ import { startGateway, type GatewayHarness } from '../support/gateway.ts'
 
 const SLIDE_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><rect width="960" height="540" fill="#f7f8fb"/><text x="80" y="160" font-family="Arial" font-size="54" fill="#182230">Bundled SVG</text></svg>'
+
+// A screenshot needs only image-capable model metadata; no model call is made in this test.
+class ImageCapableAdapter extends LlmAdapter {
+  override async resolveModel(provider: string, model: string) {
+    return { provider, id: model, name: model, inputModalities: ['image' as const] }
+  }
+
+  override async *stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
+    yield { type: 'block-start', index: 0, blockType: 'text' }
+    throw new Error('no model call in this test')
+  }
+}
 
 describe('rendering through the bundled render machine', () => {
   let gateway: GatewayHarness
@@ -161,9 +173,7 @@ describe('rendering through the bundled render machine', () => {
     const refs: any[] = []
     const context = new Context()
     try {
-      await context.plugin(SystemPrompt)
-      await context.plugin(ToolRuntime)
-      await context.plugin(NativeToolExecutor)
+      await mountAgentLoopTestDependencies(context)
       context.provide('attachments', {
         imageLimits: {
           mediaTypes: ['image/png'],
@@ -187,12 +197,22 @@ describe('rendering through the bundled render machine', () => {
           })
         }
       })
-      context.provide('llm', {
-        async resolveModelInfo() {
-          return { inputModalities: ['image'] }
-        }
-      })
+      context.llm.registerAdapter(['host'], new ImageCapableAdapter())
       await context.plugin(gateway.plugin, { gatewayPort: gateway.port, skills: false })
+      const agentId = SessionId(randomUUID())
+      const screenshotAgent: any = {
+        id: agentId,
+        ctx: context,
+        options: { provider: 'host', model: 'vision' },
+        session: {
+          id: agentId,
+          header: { cwd: gateway.workspace },
+          requestHeader() {
+            return { config: { provider: 'host', model: 'vision' } }
+          }
+        }
+      }
+      await context.agents.register(screenshotAgent)
       const batch = await context.tools.execute({
         signal: new AbortController().signal,
         calls: [
@@ -209,17 +229,9 @@ describe('rendering through the bundled render machine', () => {
             })
           }
         ],
-        // A minimal agent owner: the tool reads only the workspace and the model's modalities.
-        agent: {
-          ctx: context,
-          options: { provider: 'integration', model: 'vision' },
-          session: {
-            header: { cwd: gateway.workspace },
-            requestHeader() {
-              return { config: { provider: 'integration', model: 'vision' } }
-            }
-          }
-        } as never
+        // A minimal registered agent owner: DSH 0.3 routes tools per Agent, so the owner
+        // must have an identity in the Agent registry for the tool gate to add its tool set.
+        agent: screenshotAgent
       })
       const result = batch.results[0]!.result
       expect(result.isError, JSON.stringify(result)).toBe(false)

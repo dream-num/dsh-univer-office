@@ -14,7 +14,7 @@ This file defines repository-specific instructions for `dsh-univer-office`, an i
 
 ## 2. Commands and validation
 
-Use Node.js `>=22.19.0` and `pnpm@11.23.0`.
+Use Node.js `^24.22.3 || >=26.13.1` and `pnpm@11.23.0`.
 
 ```sh
 pnpm install
