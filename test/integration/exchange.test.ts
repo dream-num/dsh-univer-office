@@ -326,36 +326,47 @@ describe('import and export through the bundled exchange', () => {
       )
       const sheetXml = parts.get('xl/worksheets/sheet1.xml')
       expect(sheetXml).toBeDefined()
-      const sheetDoc = parseXml(sheetXml!)
-      const cells = [...sheetDoc.getElementsByTagNameNS('*', 'c')]
-      const cell = (ref: string) => cells.find((el) => el.getAttribute('r') === ref)
-      const childText = (el: Element | undefined, localName: string) =>
-        el?.getElementsByTagNameNS('*', localName)[0]?.textContent ?? null
+      interface SheetCellXml {
+        '@_r': string
+        '@_cm'?: string
+        f?: { '@_t'?: string; '@_ref'?: string; '#text'?: string }
+        v?: { '#text'?: string }
+      }
+      const sheet = parseXml<{
+        worksheet?: { sheetData?: { row?: Array<{ c?: SheetCellXml[] }> } }
+      }>(sheetXml!)
+      const cells = new Map(
+        (sheet.worksheet?.sheetData?.row ?? [])
+          .flatMap((row) => row.c ?? [])
+          .map((cell) => [cell['@_r'], cell])
+      )
 
-      expect(Number(childText(cell('B1'), 'v'))).toBe(40)
+      expect(Number(cells.get('B1')?.v?.['#text'])).toBe(40)
+      expect(cells.get('C1')).toMatchObject({
+        '@_r': 'C1',
+        f: {
+          '@_t': 'array',
+          '@_ref': 'C1:C4',
+          '#text': expect.stringContaining('SEQUENCE(A1)')
+        }
+      })
+      expect(Number(cells.get('C1')?.v?.['#text'])).toBe(1)
+      expect(Number(cells.get('C2')?.v?.['#text'])).toBe(2)
+      expect(Number(cells.get('C3')?.v?.['#text'])).toBe(3)
+      expect(Number(cells.get('C4')?.v?.['#text'])).toBe(4)
 
-      const anchor = cell('C1')
-      expect(anchor).toBeDefined()
-      const formula = anchor?.getElementsByTagNameNS('*', 'f')[0]
-      expect(formula?.getAttribute('t')).toBe('array')
-      expect(formula?.getAttribute('ref')).toBe('C1:C4')
-      expect(formula?.textContent).toContain('SEQUENCE(A1)')
-      expect(Number(childText(anchor, 'v'))).toBe(1)
-      expect(Number(childText(cell('C2'), 'v'))).toBe(2)
-      expect(Number(childText(cell('C3'), 'v'))).toBe(3)
-      expect(Number(childText(cell('C4'), 'v'))).toBe(4)
-
-      const cmIndex = Number(anchor?.getAttribute('cm'))
+      const cmIndex = Number(cells.get('C1')?.['@_cm'])
       expect(cmIndex).toBeGreaterThan(0)
       const metadataXml = parts.get('xl/metadata.xml')
       expect(metadataXml).toBeDefined()
-      const metadataDoc = parseXml(metadataXml!)
-      const metadataTypes = [...metadataDoc.getElementsByTagNameNS('*', 'metadataType')]
-      const cellMetadata = metadataDoc.getElementsByTagNameNS('*', 'cellMetadata')[0]
-      const blocks = cellMetadata ? [...cellMetadata.getElementsByTagNameNS('*', 'bk')] : []
-      const rc = blocks[cmIndex - 1]?.getElementsByTagNameNS('*', 'rc')[0]
-      const typeIndex = Number(rc?.getAttribute('t'))
-      expect(metadataTypes[typeIndex - 1]?.getAttribute('name')).toBe('XLDAPR')
+      const metadata = parseXml<{
+        metadata?: {
+          metadataTypes?: { metadataType?: Array<{ '@_name'?: string }> }
+          cellMetadata?: { bk?: Array<{ rc?: Array<{ '@_t'?: string }> }> }
+        }
+      }>(metadataXml!).metadata
+      const typeIndex = Number(metadata?.cellMetadata?.bk?.[cmIndex - 1]?.rc?.[0]?.['@_t'])
+      expect(metadata?.metadataTypes?.metadataType?.[typeIndex - 1]?.['@_name']).toBe('XLDAPR')
     })
 
     it('exports a merged tool-imported Slide directly from trunk via the Gateway route', async () => {

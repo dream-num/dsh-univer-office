@@ -1,21 +1,20 @@
 import { readFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { inflateRawSync } from 'node:zlib'
+import { XMLParser } from 'fast-xml-parser'
 
-const requireFromTest = createRequire(import.meta.url)
+const OOXML_ARRAY_TAGS = new Set(['row', 'c', 'metadataType', 'bk', 'rc', 'Relationship', 'sheet'])
 
-/** Parse an OOXML XML part into a DOM Document so assertions do not depend on raw string formatting. */
-export function parseXml(xml: string): Document {
-  const { JSDOM } = requireFromTest('jsdom') as {
-    JSDOM: new (
-      source: string,
-      options: { contentType: string }
-    ) => { window: { document: Document } }
-  }
-  const doc = new JSDOM(xml, { contentType: 'application/xml' }).window.document
-  const parserError = doc.getElementsByTagName('parsererror')[0]
-  if (parserError) throw new Error(`Invalid XML: ${parserError.textContent ?? ''}`)
-  return doc
+const ooxmlParser = new XMLParser({
+  ignoreAttributes: false,
+  parseTagValue: false,
+  removeNSPrefix: true,
+  alwaysCreateTextNode: true,
+  isArray: (name) => OOXML_ARRAY_TAGS.has(name)
+})
+
+/** Parse an OOXML XML part into a plain object tree for structured assertions. */
+export function parseXml<T = Record<string, unknown>>(xml: string): T {
+  return ooxmlParser.parse(xml) as T
 }
 
 /** Stored-entry ZIP writer (method 0); OOXML readers accept uncompressed parts. */
