@@ -3,14 +3,14 @@ import type { ChildProcess } from 'node:child_process'
 import type { EnsureGatewayResult } from '../../../shared/wire/status.ts'
 import {
   GATEWAY_LISTENING,
-  GATEWAY_PORT_IN_USE_EXIT_CODE
+  GATEWAY_PORT_UNAVAILABLE_EXIT_CODE
 } from '../../../shared/gateway-process-protocol.ts'
 import { gatewayLaunch } from './launcher.ts'
 import { gatewayIsHealthy } from './protocol.ts'
 
 type GatewayProcessStartResult =
   | Extract<EnsureGatewayResult, { readonly ok: true }>
-  | { readonly ok: false; readonly reason: string; readonly portInUse: boolean }
+  | { readonly ok: false; readonly reason: string; readonly portUnavailable: boolean }
 
 /** One launch attempt. Its IPC channel and lifetime identify the owner of the listener. */
 export class GatewayProcess {
@@ -45,8 +45,8 @@ export class GatewayProcess {
     startupTimeoutMs: number,
     probeTimeoutMs: number
   ): Promise<GatewayProcessStartResult> {
-    const failure = (reason: string, portInUse = false) =>
-      ({ ok: false, reason, portInUse }) as const
+    const failure = (reason: string, portUnavailable = false) =>
+      ({ ok: false, reason, portUnavailable }) as const
     return new Promise((resolve) => {
       const finish = (result: GatewayProcessStartResult): void => {
         clearTimeout(timer)
@@ -80,14 +80,14 @@ export class GatewayProcess {
         startupTimeoutMs
       )
       void this.closed.then(() => {
-        const occupied = this.child.exitCode === GATEWAY_PORT_IN_USE_EXIT_CODE
+        const unavailable = this.child.exitCode === GATEWAY_PORT_UNAVAILABLE_EXIT_CODE
         finish(
           failure(
-            occupied
-              ? `Gateway port ${String(this.port)} is already in use`
+            unavailable
+              ? `Gateway port ${String(this.port)} is unavailable`
               : this.detail.trim() ||
                   `bundled Gateway exited (${String(this.child.signalCode ?? this.child.exitCode)})`,
-            occupied
+            unavailable
           )
         )
       })

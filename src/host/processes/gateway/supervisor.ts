@@ -66,7 +66,7 @@ export class GatewaySupervisor {
       await child.stop()
       this.process = null
       failure = result.reason
-      if (!result.portInUse) break
+      if (!result.portUnavailable) break
     }
     this.lastFailure = failure
     return { ok: false, reason: failure }

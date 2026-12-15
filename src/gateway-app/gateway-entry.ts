@@ -1,7 +1,8 @@
 import process from 'node:process'
 import {
   GATEWAY_LISTENING,
-  GATEWAY_PORT_IN_USE_EXIT_CODE
+  GATEWAY_PORT_UNAVAILABLE_EXIT_CODE,
+  isGatewayPortUnavailableError
 } from '../shared/gateway-process-protocol.js'
 import { startServer } from './server.js'
 
@@ -34,11 +35,5 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   process.stderr.write(`[dsh-univer-gateway] failed to start: ${String(error)}\n`)
-  process.exitCode = isAddressInUse(error) ? GATEWAY_PORT_IN_USE_EXIT_CODE : 1
+  process.exitCode = isGatewayPortUnavailableError(error) ? GATEWAY_PORT_UNAVAILABLE_EXIT_CODE : 1
 })
-
-function isAddressInUse(error: unknown): boolean {
-  return (
-    typeof error === 'object' && error !== null && 'code' in error && error.code === 'EADDRINUSE'
-  )
-}
