@@ -451,7 +451,9 @@ async function buildExportOptions(input: {
 }): Promise<ExportOptions> {
   switch (input.unitType) {
     case UniverInstanceType.UNIVER_SHEET: {
-      const formulaCalculation = FormulaCalculationMode.NO
+      // Recalculate formulas on export so dynamic array metadata/spills and uncached formulas
+      // are written completely, and stay aligned with upstream collaboration snapshot contracts.
+      const formulaCalculation = FormulaCalculationMode.FORCED
       if (input.format === ExchangeFormat.XLSX) {
         return { type: input.unitType, format: input.format, formulaCalculation }
       }

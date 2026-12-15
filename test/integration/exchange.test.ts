@@ -305,6 +305,31 @@ describe('import and export through the bundled exchange', () => {
       }
     )
 
+    it('recalculates dynamic array formulas with spill metadata on direct Sheet export', async () => {
+      const draft = await gateway.createWorktree('sheet-array-export')
+      const unitId = await gateway.createUnit(draft, 'sheet', 'ArrayFormula')
+      const code = `
+        const sheet = workbook.getActiveSheet()
+        sheet.getRange('A1').setValue(4)
+        sheet.getRange('B1').setValue('=A1*10')
+        sheet.getRange('C1').setValue('=SEQUENCE(A1)')
+        return true
+      `
+      expect(await gateway.execute(draft, unitId, code)).toMatchObject({
+        committed: true,
+        value: true
+      })
+
+      const xlsx = await readFile(await exportUnit(unitId, 'array.xlsx', { worktreeId: draft }))
+      const parts = readZip(xlsx)
+      const sheetXml = parts.get('xl/worksheets/sheet1.xml')?.toString('utf8') ?? ''
+      expect(sheetXml).toMatch(
+        /<c r="C1"[^>]*\bcm="1"[^>]*><f t="array" ref="C1:C4">[^<]*SEQUENCE\(A1\)<\/f><v>1(?:\.0)?<\/v><\/c>/
+      )
+      expect(sheetXml).toMatch(/<c r="C4"[^>]*><v>4(?:\.0)?<\/v><\/c>/)
+      expect(parts.get('xl/metadata.xml')?.toString('utf8')).toContain('XLDAPR')
+    })
+
     it('exports a merged tool-imported Slide directly from trunk via the Gateway route', async () => {
       const source = await readFile(repoPath('test', 'fixtures', 'exchange', 'slide-picture.pptx'))
       const draft = await gateway.createWorktree('trunk-direct-export')
