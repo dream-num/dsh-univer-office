@@ -1,5 +1,22 @@
 import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { inflateRawSync } from 'node:zlib'
+
+const requireFromTest = createRequire(import.meta.url)
+
+/** Parse an OOXML XML part into a DOM Document so assertions do not depend on raw string formatting. */
+export function parseXml(xml: string): Document {
+  const { JSDOM } = requireFromTest('jsdom') as {
+    JSDOM: new (
+      source: string,
+      options: { contentType: string }
+    ) => { window: { document: Document } }
+  }
+  const doc = new JSDOM(xml, { contentType: 'application/xml' }).window.document
+  const parserError = doc.getElementsByTagName('parsererror')[0]
+  if (parserError) throw new Error(`Invalid XML: ${parserError.textContent ?? ''}`)
+  return doc
+}
 
 /** Stored-entry ZIP writer (method 0); OOXML readers accept uncompressed parts. */
 export function storeZip(entries: ReadonlyArray<readonly [string, string | Uint8Array]>): Buffer {

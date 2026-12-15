@@ -9,6 +9,7 @@ import {
   buildDocx,
   complexField,
   countMatches,
+  parseXml,
   readOoxmlParts,
   readZip,
   run
@@ -320,14 +321,41 @@ describe('import and export through the bundled exchange', () => {
         value: true
       })
 
-      const xlsx = await readFile(await exportUnit(unitId, 'array.xlsx', { worktreeId: draft }))
-      const parts = readZip(xlsx)
-      const sheetXml = parts.get('xl/worksheets/sheet1.xml')?.toString('utf8') ?? ''
-      expect(sheetXml).toMatch(
-        /<c r="C1"[^>]*\bcm="1"[^>]*><f t="array" ref="C1:C4">[^<]*SEQUENCE\(A1\)<\/f><v>1(?:\.0)?<\/v><\/c>/
+      const parts = await readOoxmlParts(
+        await exportUnit(unitId, 'array.xlsx', { worktreeId: draft })
       )
-      expect(sheetXml).toMatch(/<c r="C4"[^>]*><v>4(?:\.0)?<\/v><\/c>/)
-      expect(parts.get('xl/metadata.xml')?.toString('utf8')).toContain('XLDAPR')
+      const sheetXml = parts.get('xl/worksheets/sheet1.xml')
+      expect(sheetXml).toBeDefined()
+      const sheetDoc = parseXml(sheetXml!)
+      const cells = [...sheetDoc.getElementsByTagNameNS('*', 'c')]
+      const cell = (ref: string) => cells.find((el) => el.getAttribute('r') === ref)
+      const childText = (el: Element | undefined, localName: string) =>
+        el?.getElementsByTagNameNS('*', localName)[0]?.textContent ?? null
+
+      expect(Number(childText(cell('B1'), 'v'))).toBe(40)
+
+      const anchor = cell('C1')
+      expect(anchor).toBeDefined()
+      const formula = anchor?.getElementsByTagNameNS('*', 'f')[0]
+      expect(formula?.getAttribute('t')).toBe('array')
+      expect(formula?.getAttribute('ref')).toBe('C1:C4')
+      expect(formula?.textContent).toContain('SEQUENCE(A1)')
+      expect(Number(childText(anchor, 'v'))).toBe(1)
+      expect(Number(childText(cell('C2'), 'v'))).toBe(2)
+      expect(Number(childText(cell('C3'), 'v'))).toBe(3)
+      expect(Number(childText(cell('C4'), 'v'))).toBe(4)
+
+      const cmIndex = Number(anchor?.getAttribute('cm'))
+      expect(cmIndex).toBeGreaterThan(0)
+      const metadataXml = parts.get('xl/metadata.xml')
+      expect(metadataXml).toBeDefined()
+      const metadataDoc = parseXml(metadataXml!)
+      const metadataTypes = [...metadataDoc.getElementsByTagNameNS('*', 'metadataType')]
+      const cellMetadata = metadataDoc.getElementsByTagNameNS('*', 'cellMetadata')[0]
+      const blocks = cellMetadata ? [...cellMetadata.getElementsByTagNameNS('*', 'bk')] : []
+      const rc = blocks[cmIndex - 1]?.getElementsByTagNameNS('*', 'rc')[0]
+      const typeIndex = Number(rc?.getAttribute('t'))
+      expect(metadataTypes[typeIndex - 1]?.getAttribute('name')).toBe('XLDAPR')
     })
 
     it('exports a merged tool-imported Slide directly from trunk via the Gateway route', async () => {
