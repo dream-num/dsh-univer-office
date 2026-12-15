@@ -20,3 +20,4 @@ minimumReleaseAgeExclude:
   - '@univer-cli/*'
   - '@univerkit/unit-comparison-viewer@1.0.0-rc.3'
   - '@amamo/*'
+  - '@deepseek-ai/*'

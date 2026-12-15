@@ -107,7 +107,7 @@ Every content type supports isolated draft editing, side-by-side semantic compar
 
 ### 1. Install the plugin
 
-Supported DSH versions follow the peer dependency ranges in [package.json](package.json), starting at `0.3.0-rc.1`.
+Supported DSH versions follow the peer dependency ranges in [package.json](package.json), starting at `0.3.0-rc.1`; the current release is verified against `0.3.0-rc.2`.
 
 If DSH is running, first press **Ctrl+C** in the terminal that started it. You can run the installation command while DSH is running, but the current DSH process will not load the new plugin automatically.
 
