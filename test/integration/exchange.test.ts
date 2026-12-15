@@ -9,6 +9,7 @@ import {
   buildDocx,
   complexField,
   countMatches,
+  parseXml,
   readOoxmlParts,
   readZip,
   run
@@ -304,6 +305,69 @@ describe('import and export through the bundled exchange', () => {
         expectPicture(await exportFromRibbon(unitId, type, format), folder, png)
       }
     )
+
+    it('recalculates dynamic array formulas with spill metadata on direct Sheet export', async () => {
+      const draft = await gateway.createWorktree('sheet-array-export')
+      const unitId = await gateway.createUnit(draft, 'sheet', 'ArrayFormula')
+      const code = `
+        const sheet = workbook.getActiveSheet()
+        sheet.getRange('A1').setValue(4)
+        sheet.getRange('B1').setValue('=A1*10')
+        sheet.getRange('C1').setValue('=SEQUENCE(A1)')
+        return true
+      `
+      expect(await gateway.execute(draft, unitId, code)).toMatchObject({
+        committed: true,
+        value: true
+      })
+
+      const parts = await readOoxmlParts(
+        await exportUnit(unitId, 'array.xlsx', { worktreeId: draft })
+      )
+      const sheetXml = parts.get('xl/worksheets/sheet1.xml')
+      expect(sheetXml).toBeDefined()
+      interface SheetCellXml {
+        '@_r': string
+        '@_cm'?: string
+        f?: { '@_t'?: string; '@_ref'?: string; '#text'?: string }
+        v?: { '#text'?: string }
+      }
+      const sheet = parseXml<{
+        worksheet?: { sheetData?: { row?: Array<{ c?: SheetCellXml[] }> } }
+      }>(sheetXml!)
+      const cells = new Map(
+        (sheet.worksheet?.sheetData?.row ?? [])
+          .flatMap((row) => row.c ?? [])
+          .map((cell) => [cell['@_r'], cell])
+      )
+
+      expect(Number(cells.get('B1')?.v?.['#text'])).toBe(40)
+      expect(cells.get('C1')).toMatchObject({
+        '@_r': 'C1',
+        f: {
+          '@_t': 'array',
+          '@_ref': 'C1:C4',
+          '#text': expect.stringContaining('SEQUENCE(A1)')
+        }
+      })
+      expect(Number(cells.get('C1')?.v?.['#text'])).toBe(1)
+      expect(Number(cells.get('C2')?.v?.['#text'])).toBe(2)
+      expect(Number(cells.get('C3')?.v?.['#text'])).toBe(3)
+      expect(Number(cells.get('C4')?.v?.['#text'])).toBe(4)
+
+      const cmIndex = Number(cells.get('C1')?.['@_cm'])
+      expect(cmIndex).toBeGreaterThan(0)
+      const metadataXml = parts.get('xl/metadata.xml')
+      expect(metadataXml).toBeDefined()
+      const metadata = parseXml<{
+        metadata?: {
+          metadataTypes?: { metadataType?: Array<{ '@_name'?: string }> }
+          cellMetadata?: { bk?: Array<{ rc?: Array<{ '@_t'?: string }> }> }
+        }
+      }>(metadataXml!).metadata
+      const typeIndex = Number(metadata?.cellMetadata?.bk?.[cmIndex - 1]?.rc?.[0]?.['@_t'])
+      expect(metadata?.metadataTypes?.metadataType?.[typeIndex - 1]?.['@_name']).toBe('XLDAPR')
+    })
 
     it('exports a merged tool-imported Slide directly from trunk via the Gateway route', async () => {
       const source = await readFile(repoPath('test', 'fixtures', 'exchange', 'slide-picture.pptx'))

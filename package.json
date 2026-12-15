@@ -299,6 +299,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "esbuild": "^0.28.2",
+    "fast-xml-parser": "^5.12.1",
     "jsdom": "^26.1.0",
     "lucide-react": "^1.33.0",
     "oxfmt": "0.64.0",

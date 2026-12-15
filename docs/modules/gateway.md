@@ -65,7 +65,7 @@ Viewer Ribbon 的交互式导入导出仅对主线开放：
 Host 授权并读写本地文件后，通过字节流调用 Gateway 的同步 Office 路由（Gateway 不接受任意本地文件路径）：
 
 - **Worktree 导入**：`POST /uf/<enc>/worktrees/<worktreeId>/office-import?name=...&docType=...` 接收单个 multipart `file`，由 [direct-office-exchange.ts](../../src/gateway-app/exchange/direct-office-exchange.ts) 预留权威 `unitId`，调用 `importBufferToSnapshot` 并通过 `files.store` 将图片与内嵌 OLE 附件直接写入目标 `draft` worktree 的 `assetStore`，再经 `createWorktreeUnitFromSnapshot` 落盘并发布 `unit_added` 事件。
-- **Worktree / Trunk 导出**：`GET /uf/<enc>/worktrees/<worktreeId>/units/<unitId>/export?format=...` 与 `GET /uf/<enc>/units/<unitId>/export?format=...` 直接在 Gateway 内通过 `materializeWorktreeUnit` / `materializeUnit` 物化快照并调用 `exportSnapshotToBuffer` 输出字节流（无需启动 headless Collaboration Runtime），Sheet 导出保持 `FormulaCalculationMode.NO`，嵌入资源按 `(unitId, worktreeId)` 作用域从本地 `assetStore` 读取，外链 URL 图片使用透明像素占位且不发起外网请求。
+- **Worktree / Trunk 导出**：`GET /uf/<enc>/worktrees/<worktreeId>/units/<unitId>/export?format=...` 与 `GET /uf/<enc>/units/<unitId>/export?format=...` 直接在 Gateway 内通过 `materializeWorktreeUnit` / `materializeUnit` 物化快照并调用 `exportSnapshotToBuffer` 输出字节流（无需启动 headless Collaboration Runtime），Sheet 导出显式使用 `FormulaCalculationMode.FORCED` 重算公式（确保动态数组范围与溢出结果完整），嵌入资源按 `(unitId, worktreeId)` 作用域从本地 `assetStore` 读取，外链 URL 图片使用透明像素占位且不发起外网请求。
 
 ## 源码与测试入口
 

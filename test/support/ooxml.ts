@@ -1,5 +1,21 @@
 import { readFile } from 'node:fs/promises'
 import { inflateRawSync } from 'node:zlib'
+import { XMLParser } from 'fast-xml-parser'
+
+const OOXML_ARRAY_TAGS = new Set(['row', 'c', 'metadataType', 'bk', 'rc', 'Relationship', 'sheet'])
+
+const ooxmlParser = new XMLParser({
+  ignoreAttributes: false,
+  parseTagValue: false,
+  removeNSPrefix: true,
+  alwaysCreateTextNode: true,
+  isArray: (name) => OOXML_ARRAY_TAGS.has(name)
+})
+
+/** Parse an OOXML XML part into a plain object tree for structured assertions. */
+export function parseXml<T = Record<string, unknown>>(xml: string): T {
+  return ooxmlParser.parse(xml) as T
+}
 
 /** Stored-entry ZIP writer (method 0); OOXML readers accept uncompressed parts. */
 export function storeZip(entries: ReadonlyArray<readonly [string, string | Uint8Array]>): Buffer {
