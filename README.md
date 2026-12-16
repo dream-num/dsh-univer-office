@@ -20,7 +20,6 @@ After installation, describe the result you want in natural language. The agent 
 
 [![Play the DSH × Univer Office demo](docs/assets/readme/nike-presentation-demo.png)](https://www.youtube.com/watch?v=k-2zW_CMiew)
 
-
 The agent created this spreadsheet from a natural-language request, then added conditional formatting and a chart in the same conversation. The result can be previewed, revised, merged into the current version, or discarded in place.
 
 ![Reviewing a spreadsheet with conditional formatting and a chart in DSH](docs/assets/readme/chart-and-formatting.png)
@@ -133,7 +132,7 @@ Create a monthly expense spreadsheet with dates, categories, amounts, a total, a
 
 ### 3. Review it in the conversation
 
-- While the agent works, up to three files can each have a live preview window with the editing ribbon hidden. Minimize a window to keep it handy, or close a window to hide that file’s live preview for the rest of the session. Floating windows and fullscreen review cards stay below the desktop title bar.
+- While the agent works, up to three files can each have a live preview window with the editing ribbon hidden. Collapse a window to keep it handy, or close a window to hide that file’s live preview for the rest of the session. Floating windows and fullscreen review cards stay below the desktop title bar.
 - Review cards remain in the conversation and can be folded or opened fullscreen later. Fullscreen escapes conversation layout constraints, preserves the card's space without reloading the Viewer, and supports Esc to exit.
 - Continue editing, approve, or discard changes from the Univer page embedded in the card.
 
@@ -169,11 +168,10 @@ DSH selects these tools automatically; you normally do not need to call them man
 
 ## Preview and review experience
 
-- **On-demand preview from the file tree** — click a `.univer` file in the DSH file tree and it opens in the right sidebar, alongside the built-in previews for `.docx`, `.xlsx`, and `.pptx`. No agent operation is involved: this is the entry point that still works when automatic live previews are off. Version navigation and worktree review are handled inside the Viewer. Opening a file without a specific target defaults to the first active worktree when trunk has no documents. It registers on DSH's own right sidebar; when the `dsh-better-sidebar` plugin is installed instead, it is registered as one of that plugin's file viewers, because that plugin takes over file addresses.
-- **Live Univer window** — changes open automatically in a window you can drag, resize, fold, or maximize. Disable automatic opening in the plugin's settings — the **dsh-univer-office** detail page under the sidebar **Plugins** page — without removing conversation review cards or the file-tree preview above.
-- **Conversation review cards** — each edited `.univer` file has its own full preview card, while deleted temporary files leave no stale cards behind. Turn them off with **Show review cards in the conversation** in the plugin's settings for a more compact conversation; the file-tree preview and the live window are controlled by their own switches.
+- **On-demand preview from the file tree** — click a `.univer` file in the DSH file tree to open it in the right sidebar, alongside the built-in previews for `.docx`, `.xlsx`, and `.pptx`. No agent operation is involved, so this entry point still works when automatic live previews are off. Version navigation and worktree review happen inside the Viewer; opening a file without a specific target defaults to the first active worktree when trunk has no documents.
+- **Live Univer window** — changes open automatically in a window you can drag, resize, collapse, or maximize. Turn off **Open live previews automatically** on the **dsh-univer-office** detail page under the sidebar **Plugins** page to stop automatic opening without affecting conversation review cards or the file-tree preview.
+- **Conversation review cards** — each edited `.univer` file gets its own preview card. Turn off **Show review cards in the conversation** in the plugin settings for a more compact conversation; the file-tree preview and live window are controlled independently.
 - **Pinned worktree comparison** — use **Compare** in a draft or submitted worktree to compare it with trunk or another active worktree. Both sides are pinned when the comparison opens, changed entities can be navigated, and a refresh control appears if either side advances.
-- **Responsive review Header** — View/Compare stays centered when space permits; controls share a compact row and wrap in order as the window narrows. The title shows the selected document name; long names truncate, and merge-status messages remain visible.
 - **Historical review** — drafts, submitted changes, approvals, and discarded results remain in the conversation. Only the cards from the latest turn that touched a file open by default; older cards stay collapsed and load their preview when expanded.
 - **Session isolation** — each DSH session shows only its own windows, cards, and review state.
 - **English and Chinese UI** — the plugin shell and every open Viewer follow the DSH locale.
@@ -182,15 +180,15 @@ DSH selects these tools automatically; you normally do not need to call them man
 
 ## Requirements and current limits
 
-Local paths are relative to the session working directory or absolute. With DSH's sandbox policy active, tools can read Host-readable inputs outside the workspace. In `workspace-write`, destinations must be under a DSH writable root (workspace, granted directories where supported, or platform temporary directories). `read-only` permits queries and inspection and blocks document edits, exports and screenshots. `danger-full-access` permits writes wherever the Host can write. For example, you can import a spreadsheet from a sibling directory into a draft in your workspace. Opening an interactive Viewer requires write access to the original. Hosts without the policy service retain workspace-only access.
+Local paths are relative to the session working directory or absolute. With DSH's sandbox policy active, tools can read Host-readable inputs outside the workspace. In `workspace-write`, destinations must be under a DSH writable root (workspace, granted directories where supported, or platform temporary directories). `read-only` permits queries and inspection and blocks document edits, exports, and screenshots. `danger-full-access` permits writes wherever the Host can write. For example, you can import a spreadsheet from a sibling directory into a draft in your workspace. Opening an interactive Viewer requires write access to the original. Hosts without the policy service retain workspace-only access.
 
 - DeepSeek Harness and Node.js `^24.22.3 || >=26.13.1`.
-- The file-tree preview needs no extra plugin: it registers a tab type on DSH's right sidebar and claims `dsh-resource://file/**` addresses ending in `.univer`. While `dsh-better-sidebar` (`^0.19.0`) is installed it takes over file addresses at the same priority with a broader pattern, so the preview is registered as one of its file viewers instead — both shapes are covered, and only one ever applies.
+- The file-tree preview works out of the box on DSH's built-in right sidebar. If `dsh-better-sidebar` (`^0.19.0`) is installed, the preview integrates as one of its `.univer` file viewers instead.
 - Opening a legacy `.univer` file upgrades it in place to v3, even during a query in a read-only DSH session. The Host needs filesystem permission to create a backup beside the original and replace the file after migration and validation succeed. Failed upgrades leave the original unchanged. Opening the same unchanged file again reuses that backup instead of writing another copy.
-- Screenshots, PDF printing, Slide layout checks, and SVG text measurement need a local Chromium-family browser. Chrome/Chromium and Microsoft Edge are detected automatically; set the `browserExecutablePath` option or the `UNIVER_RENDER_BROWSER` environment variable to point at a specific executable (for example Edge on Windows).
+- Screenshots, PDF printing, Slide layout checks, and SVG text measurement need a local Chromium-family browser. Chrome/Chromium and Microsoft Edge are detected automatically. To point at a specific binary (for example, a browser installed in a non-standard location), set the `browserExecutablePath` option (absolute path) or the `UNIVER_RENDER_BROWSER` environment variable.
 - Slide master pages, layout pages, and speaker notes are outside the current editing scope.
 - Board file export is not yet supported.
-- While bundled task guidance is enabled, the plugin replaces DSH's built-in `office`, `office-docx`, `office-xlsx`, and `office-pptx` skills so Word, Excel, and PowerPoint tasks go through Univer instead of python-docx, openpyxl, or python-pptx. DSH's LibreOffice Kit skills (`office-render`, `office-recalculate`, and `office-export-pdf`) stay available. Set `skills: false` to keep DSH's originals. Loading any one of them discloses the `univer_*` tools from the next step; set `activationSkills: []` to disclose them unconditionally instead.
+- While bundled task guidance is enabled, the plugin replaces DSH's built-in `office`, `office-docx`, `office-xlsx`, and `office-pptx` skills so Word, Excel, and PowerPoint tasks go through Univer instead of python-docx, openpyxl, or python-pptx. DSH's LibreOffice Kit skills (`office-render`, `office-recalculate`, and `office-export-pdf`) stay available. Set `skills: false` to keep DSH's originals.
 
 ## Configuration
 
@@ -198,20 +196,25 @@ The defaults are designed for local use: the service starts at port `9080`. If t
 
 | Field | Default | Purpose |
 | --- | --- | --- |
+| `autoOpenLivePreview` | `true` | Automatically open floating live preview windows while the agent edits a file |
+| `conversationReviewCards` | `true` | Show per-file review cards in the conversation |
 | `gatewayPort` | `9080` | Initial loopback service port; unavailable ports advance by one |
 | `autoStartGateway` | `true` | Start the service on first use |
 | `gatewayStartupTimeoutMs` | `10000` | Service startup timeout |
 | `gatewayRequestTimeoutMs` | `3000` | State-read timeout |
 | `gatewayMutationTimeoutMs` | `60000` | Write-operation timeout |
 | `unitContentOperationTimeoutMs` | `120000` | Import, export, inspection, and execution timeout |
+| `unitContentCommitTimeoutMs` | `5000` | Timeout waiting for a collaboration commit acknowledgement before confirming by pull |
 | `unitContentRuntimeMaxEntries` | `50` | Maximum cached Unit runtimes for inspection, execution, and rendering. Each Worker hosts up to 10 runtimes. When all cache entries are busy, requests for another Unit fail with `COLLABORATION_POOL_CAPACITY_EXCEEDED`. `0` starts a new process for every operation |
 | `unitContentRuntimeIdleTtlMs` | `300000` | Idle time after which a warm Unit runtime exits |
+| `stateCacheTtlMs` | `1000` | Freshness window for cached file state reads |
+| `unitCacheTtlMs` | `5000` | Freshness window for cached worktree changed-Unit lists |
 | `screenshotOperationTimeoutMs` | `120000` | Overall timeout for one browser screenshot operation |
 | `printPdfOperationTimeoutMs` | `120000` | Overall timeout for one browser PDF print operation |
 | `screenshotMaxPages` | `30` | Maximum Doc or Slide pages rendered by one screenshot call |
 | `screenshotMaxPixels` | `16777216` | Maximum pixel count for each screenshot image |
-| `browserExecutablePath` | auto-detected | Browser executable for screenshots, PDF printing, and Slide checks; takes precedence over `UNIVER_RENDER_BROWSER` |
-| `resourceCacheRoot` | `$DSH_HOME/cache/dsh-univer-office/resources` | Persistent downloaded-SVG cache; falls back to `~/.dsh` when `DSH_HOME` is unset |
+| `browserExecutablePath` | auto-detected | Non-empty absolute path to the browser executable for screenshots, PDF printing, and Slide checks; takes precedence over `UNIVER_RENDER_BROWSER` |
+| `resourceCacheRoot` | `$DSH_HOME/cache/dsh-univer-office/resources` | Non-empty absolute path for the persistent downloaded-SVG cache; falls back to `~/.dsh` when `DSH_HOME` is unset |
 | `resourceDownloadTimeoutMs` | `15000` | Timeout for one SVG resource download |
 | `resourceOperationTimeoutMs` | `120000` | Overall timeout for one resource-library tool operation |
 | `tools` | `true` | Enable agent editing capabilities |
@@ -219,7 +222,7 @@ The defaults are designed for local use: the service starts at port `9080`. If t
 | `activationSkills` | every bundled skill | Skills whose successful loading discloses all `univer_*` tools from the following step. An empty list discloses them unconditionally, which is also what `skills: false` implies |
 | `telemetry` | `true` | Send anonymous product telemetry |
 
-The Viewer, its HTTP API, and its WebSocket collaboration traffic are served by the plugin on the DSH WebServer origin itself (`/univer-viewer/...` and `/uf/...`), so remote deployments work through whatever entry already fronts DSH — no extra reverse-proxy configuration. Every browser request passes DSH browser authentication via the `connection` service. Viewer document opens and `/univer-api` requests also check the named session’s file permissions; subsequent `/uf` API and WebSocket requests do not require a plugin session cookie or repeat the session policy check. Authenticated browsers can address any `.univer` file accessible to the Host process, including in remote deployments. In DSH Desktop, the Viewer obtains the current Host loopback address through an authenticated runtime endpoint for WebSocket connections; HTTP requests continue through the desktop shell. The Gateway itself stays on loopback and is never exposed.
+The Viewer, its HTTP API, and its WebSocket collaboration traffic are served on the DSH WebServer origin (`/univer-viewer/...` and `/uf/...`), while the Gateway stays on loopback and is never exposed. Remote deployments work through the existing DSH entry without extra reverse-proxy rules. Every browser request requires DSH browser authentication; Viewer document opens and `/univer-api` requests also check the session's file permissions, whereas subsequent `/uf` API and WebSocket requests rely only on DSH browser authentication, so authenticated browsers can address any `.univer` file accessible to the Host process. See [Viewer same-origin deployment](docs/operations/viewer-same-origin.md) for the routing and trust-boundary details.
 
 ## Telemetry
 
@@ -233,7 +236,7 @@ dsh plugin --profile web remove dsh-univer-office
 
 ## Development
 
-This project is a standard [DSH bundle](https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/user/develop/basic/publish.md). Its Host composes the Univer Service Provider, Tools Consumer, webServer Consumer, and Skill Provider. The bundle includes its Gateway, Viewer, pooled Collaboration Runtime Workers, headless Unit Content Worker, and Slide render machine. Start with the [architecture overview and module index](docs/architecture.md) to understand how these components work together.
+This project is a standard [DSH bundle](https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/user/develop/basic/publish.md). Its Host composes the Univer Service Provider, Tools Consumer, webServer Consumer, and Skill Provider. The bundle includes its Gateway, Viewer, pooled Collaboration Runtime Workers, headless Unit Content Worker, and Render Machine. Start with the [architecture overview and module index](docs/architecture.md) to understand how these components work together.
 
 The project requires Node.js `^24.22.3 || >=26.13.1` and `pnpm@11.23.0`.
 
