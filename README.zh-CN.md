@@ -107,7 +107,7 @@ Agent 可以根据主题、受众、页数、内容结构和视觉要求生成�
 
 ### 1. 安装插件
 
-支持的最低 DSH 版本为 `0.3.0-rc.1`，具体版本范围见 [package.json](package.json) 的 peerDependencies。
+支持的最低 DSH 版本为 `0.3.0-rc.1`，具体版本范围见 [package.json](package.json) 的 peerDependencies；当前版本已在 `0.3.0-rc.2` 上验证。
 
 如果 DSH 正在运行，先在启动它的终端按 **Ctrl+C** 停止进程。运行中可以执行安装命令，但当前 DSH 进程不会自动加载新插件。
 
