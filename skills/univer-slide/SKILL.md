@@ -172,7 +172,7 @@ Query `ShapeTypeEnum`, `ShapeFillEnum`, and `ShapeLineTypeEnum`. Geometry belong
 - Fill with `setSolidFill`, `setGradientFill`, `setImageFill`, or `setNoneFill`.
 - For visible strokes, set color and width explicitly.
 - For no stroke, call `setStrokeLineType(api.Enum.ShapeLineTypeEnum.NoLine)`; width zero does not disable a line.
-- Use `#RRGGBB` or `rgba(...)`; color names and `hsl()` are unsupported.
+- In Facade calls (shapes, strokes, backgrounds, text, and table cells), pass 6-digit `#RRGGBB` colors and express transparency with an explicit `opacity` argument or `textFill: { type: "solid", color: "#RRGGBB", opacity }`; other CSS color formats break exported `.pptx` files in PowerPoint.
 
 Connectors use `bindStart` / `bindEnd` with stable target shape IDs. Arbitrary paths require `setCustomGeometry` with `dataArray`; prefer SVG compilation for complex geometry.
 
