@@ -9,7 +9,7 @@
 [English](README.md) · 简体中文
 
 [![npm](https://img.shields.io/npm/v/dsh-univer-office)](https://www.npmjs.com/package/dsh-univer-office)
-[![Node.js](https://img.shields.io/badge/Node.js-24.22.3%2B%20%7C%2026.13.1%2B-339933?logo=node.js&logoColor=white)](package.json)
+[![Node.js](https://img.shields.io/badge/Node.js-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-339933?logo=node.js&logoColor=white)](package.json)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 `dsh-univer-office` 是 DeepSeek Harness（DSH）的 Univer 办公插件。告诉 Agent 你想要什么，它可以创建和编辑电子表格、文档、演示文稿、多维表格与画布，也可以处理现有的 Excel、Word 和 PowerPoint 文件。所有修改都会经过校验，并留在会话中供你预览、确认或放弃。
@@ -106,7 +106,7 @@ Agent 可以根据主题、受众、页数、内容结构和视觉要求生成�
 
 ### 1. 安装插件
 
-支持的最低 DSH 版本为 `0.3.0-rc.1`，具体版本范围见 [package.json](package.json) 的 peerDependencies；当前版本已在 `0.3.0-rc.2` 上验证。
+要求 DeepSeek Harness `0.3.0-rc.1` 及以上 `0.3.x` 版本（详见 [package.json](package.json) 的 `peerDependencies`），以及 Node.js `^24.22.3 || >=26.13.1`。
 
 如果 DSH 正在运行，先在启动它的终端按 **Ctrl+C** 停止进程。运行中可以执行安装命令，但当前 DSH 进程不会自动加载新插件。
 
@@ -175,15 +175,15 @@ DSH 会自动选择这些工具，日常使用不需要手动调用。它们在�
 - **历史审阅**：草稿、已提交修改、确认和放弃结果都会保留在会话中。只有最近一次操作文件的回合卡片默认展开，更早的卡片默认折叠，展开时才加载预览。
 - **多会话隔离**：每个 DSH 会话只展示属于自己的窗口、卡片和审阅状态。
 - **中英文界面**：插件外壳和已打开的 Viewer 跟随 DSH 的界面语言。
-- **导入、导出与打印**：当前版本可通过 Univer Ribbon 导入 Office 文件、导出受支持的内容并打印。草稿和审阅预览不开放导入导出；Board 仅提供打印。
+- **导入、导出与打印**：在当前版本（主线）视图中，可通过 Univer Ribbon 导入 Office 文件、导出受支持的内容并打印。草稿和审阅预览不开放导入导出；Board 仅提供打印。
 - **五类 Unit 版本历史**：当前版本的 Sheet、Doc、Slide、Base 和 Board 均可查看按时间聚合的历史。只读视图可以查看版本，可编辑视图可以显式恢复。
 
 ## 要求与限制
 
-本地文件可以用相对于会话工作目录的路径或绝对路径。启用 DSH 沙箱策略时，工具可以读取工作区外 Host 可读的文件。`workspace-write` 只允许写入 DSH 的可写目录，包括工作区、当前版本支持的额外授权目录和平台临时目录。`read-only` 允许查询和检查，禁止编辑文档、导出和保存截图。`danger-full-access` 允许写入 Host 可写的位置。例如，源表放在相邻目录时，可以直接导入当前工作区的草稿。打开交互式 Viewer 需要对原文件有写权限。未加载沙箱策略服务的 Host 仍只允许访问会话工作区。
+本地文件可以用相对于会话工作目录的路径或绝对路径。启用 DSH 沙箱策略时，工具可以读取工作区外 Host 可读的文件。`workspace-write` 只允许写入 DSH 的可写目录，包括工作区、支持的额外授权目录和平台临时目录。`read-only` 允许查询和检查，禁止编辑文档、导出和保存截图。`danger-full-access` 允许写入 Host 可写的位置。例如，源表放在相邻目录时，可以直接导入当前工作区的草稿。打开交互式 Viewer 需要对原文件有写权限。未加载沙箱策略服务的 Host 仍只允许访问会话工作区。
 
 - DeepSeek Harness，以及 Node.js `^24.22.3 || >=26.13.1`。
-- 文件树预览直接支持 DSH 自带右侧栏，无需额外插件；若已安装 `dsh-better-sidebar`（`^0.19.0`），则会自动接入为它的 `.univer` 文件预览器。
+- 文件树预览直接支持 DSH 自带右侧栏，无需额外插件；若已安装 `dsh-better-sidebar`（`>=0.19.0`），则会自动接入为它的 `.univer` 文件预览器。
 - 打开旧版 `.univer` 时会原地升级到 v3，即使只是用 DSH 只读会话查询状态也会触发升级。Host 需要有权限在原文件旁保存备份，并在迁移和验证成功后替换原文件。升级失败时原文件保持不变。再次打开同一份未变化的文件时复用这份备份，不会再复制一份。
 - 截图、PDF 打印、Slide 布局检查和 SVG 文字度量需要本机 Chromium 系浏览器。Chrome/Chromium 与 Microsoft Edge 会被自动探测；如需指定特定浏览器（例如安装在非标准路径的浏览器），可配置 `browserExecutablePath`（绝对路径）或设置 `UNIVER_RENDER_BROWSER` 环境变量。
 - Slide 的母版、版式页和演讲者备注不在当前编辑范围内。
