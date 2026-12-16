@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import { configureExchange } from '@univerjs-pro/exchange-node'
 import sirv from 'sirv'
+import { bindAvailablePort } from '../shared/gateway-process-protocol.js'
 import { univerServerCredentials } from '../shared/univer-license.js'
 import { VIEWER_BASE } from '../shared/wire/viewer.js'
 import { createRequestListener } from './transport/http.js'
@@ -17,6 +18,8 @@ const LOOPBACK_HOST = '127.0.0.1'
 export interface StartServerOptions {
   /** TCP port; 0 lets the OS pick. Default 8000. */
   readonly port?: number
+  /** Highest TCP port to try when `port` is occupied or OS-reserved. Defaults to `port`. */
+  readonly maxPort?: number
   /** Confine every addressed `univerfile` under this directory. */
   readonly allowedRoot?: string
   /** Evict univerfiles idle (and with no live connections) after this many ms. */
@@ -49,7 +52,16 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
   )
   const wss = attachGatewayWebSockets(httpServer, manager)
 
-  const port = await listen(httpServer, options.port ?? 8000)
+  const startPort = options.port ?? 8000
+  const maxPort = options.maxPort ?? startPort
+  let port: number
+  try {
+    port = await bindAvailablePort(startPort, maxPort, (candidate) => listen(httpServer, candidate))
+  } catch (error) {
+    wss.close()
+    await manager.dispose()
+    throw error
+  }
 
   return {
     manager,
@@ -140,12 +152,18 @@ function sendStaticNotFound(res: http.ServerResponse): void {
 }
 
 function listen(server: http.Server, port: number): Promise<number> {
-  return new Promise<number>((resolve, reject) => {
-    server.once('error', reject)
-    const onListening = (): void => {
-      const address = server.address() as AddressInfo | null
-      resolve(address?.port ?? port)
+  return new Promise<number>((resolvePort, reject) => {
+    const onError = (error: Error): void => {
+      server.off('listening', onListening)
+      reject(error)
     }
-    server.listen(port, LOOPBACK_HOST, onListening)
+    const onListening = (): void => {
+      server.off('error', onError)
+      const address = server.address() as AddressInfo | null
+      resolvePort(address?.port ?? port)
+    }
+    server.once('error', onError)
+    server.once('listening', onListening)
+    server.listen(port, LOOPBACK_HOST)
   })
 }

@@ -1,27 +1,21 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import type { EnsureGatewayResult } from '../../../shared/wire/status.ts'
-import {
-  GATEWAY_LISTENING,
-  GATEWAY_PORT_UNAVAILABLE_EXIT_CODE
-} from '../../../shared/gateway-process-protocol.ts'
+import { GATEWAY_LISTENING, GATEWAY_MAX_PORT } from '../../../shared/gateway-process-protocol.ts'
 import { gatewayLaunch } from './launcher.ts'
 import { gatewayIsHealthy } from './protocol.ts'
 
-type GatewayProcessStartResult =
-  | Extract<EnsureGatewayResult, { readonly ok: true }>
-  | { readonly ok: false; readonly reason: string; readonly portUnavailable: boolean }
+const failure = (reason: string): EnsureGatewayResult => ({ ok: false, reason })
 
 /** One launch attempt. Its IPC channel and lifetime identify the owner of the listener. */
 export class GatewayProcess {
-  readonly origin: string
   private readonly child: ChildProcess
   private readonly closed: Promise<void>
+  private boundOrigin: string | null = null
   private detail = ''
 
-  constructor(private readonly port: number) {
-    this.origin = `http://127.0.0.1:${String(port)}`
-    const launch = gatewayLaunch(port)
+  constructor(private readonly startPort: number) {
+    const launch = gatewayLaunch(startPort)
     this.child = spawn(launch.command, [...launch.args], launch.options)
     this.child.stderr?.on('data', (chunk: Buffer | string) => {
       this.detail = `${this.detail}${String(chunk)}`.slice(-4_000)
@@ -33,22 +27,27 @@ export class GatewayProcess {
     this.closed = new Promise((resolve) => this.child.once('close', () => resolve()))
   }
 
+  /** Bound loopback origin confirmed over IPC, or `null` before the listener is ready. */
+  get origin(): string | null {
+    return this.boundOrigin
+  }
+
   async healthy(timeoutMs: number): Promise<boolean> {
+    return this.boundOrigin !== null && this.probe(this.boundOrigin, timeoutMs)
+  }
+
+  private async probe(origin: string, timeoutMs: number): Promise<boolean> {
     return (
-      this.child.connected &&
-      (await gatewayIsHealthy(this.origin, timeoutMs)) &&
-      this.child.connected
+      this.child.connected && (await gatewayIsHealthy(origin, timeoutMs)) && this.child.connected
     )
   }
 
-  waitForStartup(
-    startupTimeoutMs: number,
-    probeTimeoutMs: number
-  ): Promise<GatewayProcessStartResult> {
-    const failure = (reason: string, portUnavailable = false) =>
-      ({ ok: false, reason, portUnavailable }) as const
+  waitForStartup(startupTimeoutMs: number, probeTimeoutMs: number): Promise<EnsureGatewayResult> {
     return new Promise((resolve) => {
-      const finish = (result: GatewayProcessStartResult): void => {
+      let settled = false
+      const finish = (result: EnsureGatewayResult): void => {
+        if (settled) return
+        settled = true
         clearTimeout(timer)
         this.child.off('message', onListening)
         resolve(result)
@@ -60,13 +59,18 @@ export class GatewayProcess {
           !('type' in message) ||
           message.type !== GATEWAY_LISTENING ||
           !('port' in message) ||
-          message.port !== this.port
+          typeof message.port !== 'number' ||
+          !Number.isInteger(message.port) ||
+          message.port < this.startPort ||
+          message.port > GATEWAY_MAX_PORT
         ) {
           finish(failure('bundled Gateway sent an invalid listening message'))
           return
         }
-        if (await this.healthy(probeTimeoutMs)) {
-          finish({ ok: true, gateway: this.origin, reused: false })
+        const origin = `http://127.0.0.1:${String(message.port)}`
+        if (await this.probe(origin, probeTimeoutMs)) {
+          this.boundOrigin = origin
+          finish({ ok: true, gateway: origin, reused: false })
         } else {
           finish(failure('bundled Gateway failed the Viewer health check'))
         }
@@ -80,14 +84,10 @@ export class GatewayProcess {
         startupTimeoutMs
       )
       void this.closed.then(() => {
-        const unavailable = this.child.exitCode === GATEWAY_PORT_UNAVAILABLE_EXIT_CODE
         finish(
           failure(
-            unavailable
-              ? `Gateway port ${String(this.port)} is unavailable`
-              : this.detail.trim() ||
-                  `bundled Gateway exited (${String(this.child.signalCode ?? this.child.exitCode)})`,
-            unavailable
+            this.detail.trim() ||
+              `bundled Gateway exited (${String(this.child.signalCode ?? this.child.exitCode)})`
           )
         )
       })
