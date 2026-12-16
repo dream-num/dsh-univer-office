@@ -671,6 +671,175 @@ describe('import and export through the bundled exchange', () => {
         expect(tableNames[0]).not.toMatch(/^_+$/)
       })
     })
+
+    describe('Slide table text color (#190)', () => {
+      interface SlideSrgbClrXml {
+        '@_val'?: string
+        alpha?: { '@_val'?: string }
+      }
+      interface SlideCellXml {
+        txBody?: {
+          p?:
+            | Array<{
+                r?:
+                  | Array<{
+                      rPr?: { solidFill?: { srgbClr?: SlideSrgbClrXml } }
+                      t?: { '#text'?: string }
+                    }>
+                  | {
+                      rPr?: { solidFill?: { srgbClr?: SlideSrgbClrXml } }
+                      t?: { '#text'?: string }
+                    }
+              }>
+            | {
+                r?:
+                  | Array<{
+                      rPr?: { solidFill?: { srgbClr?: SlideSrgbClrXml } }
+                      t?: { '#text'?: string }
+                    }>
+                  | {
+                      rPr?: { solidFill?: { srgbClr?: SlideSrgbClrXml } }
+                      t?: { '#text'?: string }
+                    }
+              }
+        }
+        tcPr?: { solidFill?: { srgbClr?: SlideSrgbClrXml } }
+      }
+      interface SlideXml {
+        sld?: {
+          cSld?: {
+            spTree?: {
+              graphicFrame?:
+                | Array<{
+                    graphic?: {
+                      graphicData?: {
+                        tbl?: {
+                          tr?:
+                            | Array<{ tc?: SlideCellXml | SlideCellXml[] }>
+                            | { tc?: SlideCellXml | SlideCellXml[] }
+                        }
+                      }
+                    }
+                  }>
+                | {
+                    graphic?: {
+                      graphicData?: {
+                        tbl?: {
+                          tr?:
+                            | Array<{ tc?: SlideCellXml | SlideCellXml[] }>
+                            | { tc?: SlideCellXml | SlideCellXml[] }
+                        }
+                      }
+                    }
+                  }
+            }
+          }
+        }
+      }
+
+      const asArray = <T>(value: T | T[] | undefined): T[] =>
+        value === undefined ? [] : Array.isArray(value) ? value : [value]
+
+      const cells = new Map<
+        string,
+        { textColor: SlideSrgbClrXml | undefined; cellFill: SlideSrgbClrXml | undefined }
+      >()
+
+      beforeAll(async () => {
+        const slide = await gateway.createUnit(worktreeId, 'slide', 'TableColors')
+        const written = await gateway.execute(
+          worktreeId,
+          slide,
+          `const page = presentation.getSlideByIndex(0);
+           const table = page.insertTable(
+             page
+               .newTable()
+               .setValues([['hex'], ['rgb'], ['RGB'], ['rgba'], ['RGBA']])
+               .setRows(5)
+               .setColumns(1)
+               .setAbsolutePosition(40, 40)
+               .setSize(300, 220)
+               .build()
+           );
+           if (!table) throw new Error('missing table');
+           table.setCellBackground(table.getTableRange(), '#F4F5F7');
+           const inputs = [
+             [0, '#0F1115'],
+             [1, 'rgb(15,17,21)'],
+             [2, 'RGB(15,17,21)'],
+             [3, 'rgba(15,17,21,0.55)'],
+             [4, 'RGBA(15,17,21,0.55)']
+           ];
+           for (const [row, color] of inputs) {
+             if (!table.setCellTextStyle(table.getCellRange(row, 0), { cl: { rgb: color } })) {
+               throw new Error('failed to set text style for row ' + row);
+             }
+           }
+           return true;`
+        )
+        expect(written).toMatchObject({ committed: true, value: true })
+
+        const parts = await readOoxmlParts(await exportUnit(slide, 'slide-table-colors.pptx'))
+        const slideXml = parts.get('ppt/slides/slide1.xml')
+        expect(slideXml, 'exported slide1.xml').toBeDefined()
+
+        const parsed = parseXml<SlideXml>(slideXml!)
+        const tables = asArray(parsed.sld?.cSld?.spTree?.graphicFrame).flatMap((frame) => {
+          const tbl = frame.graphic?.graphicData?.tbl
+          return tbl === undefined ? [] : [tbl]
+        })
+        for (const tbl of tables) {
+          for (const row of asArray(tbl.tr)) {
+            for (const cell of asArray(row.tc)) {
+              const runs = asArray(cell.txBody?.p).flatMap((paragraph) => asArray(paragraph.r))
+              const label = runs.map((textRun) => textRun.t?.['#text'] ?? '').join('')
+              if (label.length === 0) continue
+              cells.set(label, {
+                textColor: runs[0]?.rPr?.solidFill?.srgbClr,
+                cellFill: cell.tcPr?.solidFill?.srgbClr
+              })
+            }
+          }
+        }
+
+        expect([...cells.keys()]).toEqual(['hex', 'rgb', 'RGB', 'rgba', 'RGBA'])
+        for (const entry of cells.values()) {
+          expect(entry.cellFill?.['@_val']).toBe('F4F5F7')
+        }
+      })
+
+      it('writes valid hex srgbClr for #0F1115 table cell text (#190)', () => {
+        const textColor = cells.get('hex')?.textColor
+        expect(textColor?.['@_val']).toMatch(/^[0-9A-Fa-f]{6}$/)
+        expect(textColor?.['@_val']?.toUpperCase()).toBe('0F1115')
+      })
+
+      it.fails('converts rgb(15,17,21) table cell text color to 6-digit hex (#190)', () => {
+        const textColor = cells.get('rgb')?.textColor
+        expect(textColor?.['@_val']).toMatch(/^[0-9A-Fa-f]{6}$/)
+        expect(textColor?.['@_val']?.toUpperCase()).toBe('0F1115')
+      })
+
+      it.fails('converts RGB(15,17,21) table cell text color to 6-digit hex (#190)', () => {
+        const textColor = cells.get('RGB')?.textColor
+        expect(textColor?.['@_val']).toMatch(/^[0-9A-Fa-f]{6}$/)
+        expect(textColor?.['@_val']?.toUpperCase()).toBe('0F1115')
+      })
+
+      it.fails('converts rgba(15,17,21,0.55) table cell text color to hex with OOXML alpha (#190)', () => {
+        const textColor = cells.get('rgba')?.textColor
+        expect(textColor?.['@_val']).toMatch(/^[0-9A-Fa-f]{6}$/)
+        expect(textColor?.['@_val']?.toUpperCase()).toBe('0F1115')
+        expect(Number(textColor?.alpha?.['@_val'])).toBe(55000)
+      })
+
+      it.fails('converts RGBA(15,17,21,0.55) table cell text color to hex with OOXML alpha (#190)', () => {
+        const textColor = cells.get('RGBA')?.textColor
+        expect(textColor?.['@_val']).toMatch(/^[0-9A-Fa-f]{6}$/)
+        expect(textColor?.['@_val']?.toUpperCase()).toBe('0F1115')
+        expect(Number(textColor?.alpha?.['@_val'])).toBe(55000)
+      })
+    })
   })
 })
 
