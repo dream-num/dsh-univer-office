@@ -12,7 +12,7 @@ export interface Config<Preference extends boolean | Volatile<boolean> = boolean
   autoOpenLivePreview?: Preference
   /** Live browser preference; DSH owns its resolved value. */
   conversationReviewCards?: Preference
-  /** Initial loopback port used by the bundled Gateway; occupied ports advance by one. */
+  /** Initial loopback port used by the bundled Gateway; unavailable ports advance by one. */
   gatewayPort?: number
   /** Start the bundled Gateway when file state is first requested. */
   autoStartGateway?: boolean

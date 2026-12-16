@@ -1,7 +1,8 @@
 import { fork } from 'node:child_process'
 import { once } from 'node:events'
-import { readFile, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { chmod, readFile, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { createServer as createHttpServer, type Server as HttpServer } from 'node:http'
 import { createServer as createNetServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -172,6 +173,98 @@ it('closes the bound Gateway when its Host IPC channel disconnects (#153)', asyn
     await exited
   }
 })
+
+it('skips a contiguous block of occupied ports inside one Gateway process', async () => {
+  const plugin = await importHostBundle(pluginRoot())
+  const { blockers, startPort, availablePort } = await occupyPortBlockWithFreeSuccessor(5)
+  const service = new plugin.GatewayUniverService(
+    new Context(),
+    plugin.resolveConfig({ gatewayPort: startPort, tools: false, telemetry: false })
+  )
+  try {
+    const started = await service.ensureGateway()
+    expect(started).toMatchObject({
+      ok: true,
+      gateway: `http://127.0.0.1:${availablePort}`,
+      reused: false
+    })
+    for (let offset = 0; offset < blockers.length; offset += 1) {
+      const response = await fetch(`http://127.0.0.1:${startPort + offset}`)
+      expect(await response.text()).toBe(`blocker-${offset}`)
+    }
+  } finally {
+    await service.dispose()
+    await Promise.all(blockers.map((blocker) => closeServer(blocker)))
+  }
+})
+
+it('fails fast with exit code 1 when view assets raise a non-listen EACCES', async () => {
+  if (process.platform === 'win32' || process.getuid?.() === 0) return
+  const root = pluginRoot()
+  const lockedRoot = await realpath(await mkdtemp(join(tmpdir(), 'dsh-univer-locked-view-')))
+  await writeFile(join(lockedRoot, 'index.html'), '<html></html>')
+  await chmod(lockedRoot, 0o000)
+  let stderr = ''
+  const child = fork(join(root, 'artifacts/gateway.cjs'), {
+    execArgv: [],
+    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+    env: {
+      ...process.env,
+      UNIVER_COLLAB_GATEWAY_PORT: String(await freePort()),
+      UNIVER_VIEW_ASSETS_ROOT: lockedRoot
+    }
+  })
+  child.stderr?.on('data', (chunk: Buffer | string) => {
+    stderr += String(chunk)
+  })
+  try {
+    const [code] = await once(child, 'exit', { signal: AbortSignal.timeout(10_000) })
+    expect(code).toBe(1)
+    expect(stderr).toContain('EACCES')
+  } finally {
+    child.kill()
+    await chmod(lockedRoot, 0o700)
+    await rm(lockedRoot, { recursive: true, force: true })
+  }
+})
+
+async function occupyPortBlockWithFreeSuccessor(count: number): Promise<{
+  blockers: HttpServer[]
+  startPort: number
+  availablePort: number
+}> {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const probe = createNetServer()
+    const startPort = await listen(probe)
+    await closeServer(probe)
+    if (startPort + count > 65_535) continue
+
+    const blockers: HttpServer[] = []
+    let failed = false
+    for (let offset = 0; offset < count; offset += 1) {
+      const blocker = createHttpServer((_req, res) => res.end(`blocker-${offset}`))
+      try {
+        await listen(blocker, startPort + offset)
+        blockers.push(blocker)
+      } catch {
+        failed = true
+        break
+      }
+    }
+    if (!failed) {
+      const successor = createNetServer()
+      try {
+        await listen(successor, startPort + count)
+        await closeServer(successor)
+        return { blockers, startPort, availablePort: startPort + count }
+      } catch {
+        // Successor is busy; retry with a fresh range.
+      }
+    }
+    await Promise.all(blockers.map((blocker) => closeServer(blocker)))
+  }
+  throw new Error(`failed to reserve ${count} contiguous ports with a free successor`)
+}
 
 async function readNearestManifest(start: string): Promise<{ name?: string; version?: string }> {
   for (let cursor = start; ; cursor = dirname(cursor)) {
