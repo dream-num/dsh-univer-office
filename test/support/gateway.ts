@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { expect } from 'vitest'
-import { freePort } from './net.ts'
 import { importHostBundle, pluginRoot } from './paths.ts'
 
 export type UnitKind = 'sheet' | 'doc' | 'slide' | 'base' | 'board'
@@ -24,7 +23,7 @@ export interface GatewayHarness {
   readonly origin: string
   /** Base64url key the Gateway uses for this file in `/uf/<key>` routes. */
   readonly fileKey: string
-  /** Start another service on the same Gateway port with a config override. */
+  /** Start another independent service over this workspace with a config override. */
   createService(config?: Record<string, unknown>): any
   createWorktree(name: string): Promise<string>
   createUnit(worktreeId: string, kind: UnitKind, name: string): Promise<string>
@@ -41,19 +40,17 @@ export async function startGateway(
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'dsh-univer-test-')))
   const file = join(workspace, options.fileName ?? 'test.univer')
   const scoped = { workspace, file }
-  const port = await freePort()
   const services: Array<{ dispose(): Promise<void> }> = []
   const createService = (config: Record<string, unknown> = {}) => {
     const service = new plugin.GatewayUniverService(
       new Context(),
-      plugin.resolveConfig({ gatewayPort: port, tools: false, ...options.config, ...config })
+      plugin.resolveConfig({ tools: false, telemetry: false, ...options.config, ...config })
     )
     services.push(service)
     return service
   }
   if (options.context !== undefined) {
     const fiber = await options.context.plugin(plugin, {
-      gatewayPort: port,
       skills: false,
       telemetry: false,
       ...options.config
@@ -65,14 +62,20 @@ export async function startGateway(
     })
   }
   const service = options.context?.univer ?? createService()
+  let origin = ''
+  let port = 0
   const harness: GatewayHarness = {
     plugin,
     service,
     workspace,
     file,
     scoped,
-    port,
-    origin: `http://127.0.0.1:${port}`,
+    get port() {
+      return port
+    },
+    get origin() {
+      return origin
+    },
     fileKey: Buffer.from(file).toString('base64url'),
     createService,
     async createWorktree(name) {
@@ -107,7 +110,10 @@ export async function startGateway(
   }
   try {
     const started = await service.ensureGateway()
-    expect(started).toMatchObject({ ok: true, gateway: harness.origin })
+    expect(started).toMatchObject({ ok: true })
+    origin = started.gateway
+    port = Number(new URL(origin).port)
+    expect(port).toBeGreaterThan(0)
     const created = await service.newFile(scoped)
     expect(created.result?.created).toBe(true)
   } catch (error) {

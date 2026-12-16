@@ -197,7 +197,7 @@ describe('rendering through the bundled render machine', () => {
         }
       })
       context.llm.registerAdapter(['host'], new ImageCapableAdapter())
-      await context.plugin(gateway.plugin, { gatewayPort: gateway.port, skills: false })
+      await context.plugin(gateway.plugin, { skills: false, telemetry: false })
       const batch = await context.tools.execute({
         signal: new AbortController().signal,
         calls: [

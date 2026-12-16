@@ -1,5 +1,5 @@
 import type { Server as HttpServer } from 'node:http'
-import { createServer as createNetServer, type Server } from 'node:net'
+import type { Server } from 'node:net'
 
 /** Listen on loopback; port 0 asks the OS for a dynamic port. Resolves the bound port. */
 export async function listen(server: Server | HttpServer, port = 0): Promise<number> {
@@ -20,14 +20,6 @@ export async function closeServer(server: Server | HttpServer): Promise<void> {
   await new Promise<void>((resolve, reject) =>
     server.close((error) => (error === undefined ? resolve() : reject(error)))
   )
-}
-
-/** A port that was free a moment ago; the Gateway binds it after this returns. */
-export async function freePort(): Promise<number> {
-  const server = createNetServer()
-  const port = await listen(server)
-  await closeServer(server)
-  return port
 }
 
 /** Listen on a fixed port, or report that another process already owns it. */
