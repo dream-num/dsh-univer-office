@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import type { EnsureGatewayResult } from '../../../shared/wire/status.ts'
-import { GATEWAY_LISTENING, GATEWAY_MAX_PORT } from '../../../shared/gateway-process-protocol.ts'
+import { parseGatewayListeningPort } from '../../../shared/gateway-process-protocol.ts'
 import { gatewayLaunch } from './launcher.ts'
 import { gatewayIsHealthy } from './protocol.ts'
 
@@ -14,8 +14,8 @@ export class GatewayProcess {
   private boundOrigin: string | null = null
   private detail = ''
 
-  constructor(private readonly startPort: number) {
-    const launch = gatewayLaunch(startPort)
+  constructor(private readonly requestedPort: number) {
+    const launch = gatewayLaunch(requestedPort)
     this.child = spawn(launch.command, [...launch.args], launch.options)
     this.child.stderr?.on('data', (chunk: Buffer | string) => {
       this.detail = `${this.detail}${String(chunk)}`.slice(-4_000)
@@ -53,21 +53,12 @@ export class GatewayProcess {
         resolve(result)
       }
       const onListening = async (message: unknown): Promise<void> => {
-        if (
-          typeof message !== 'object' ||
-          message === null ||
-          !('type' in message) ||
-          message.type !== GATEWAY_LISTENING ||
-          !('port' in message) ||
-          typeof message.port !== 'number' ||
-          !Number.isInteger(message.port) ||
-          message.port < this.startPort ||
-          message.port > GATEWAY_MAX_PORT
-        ) {
+        const port = parseGatewayListeningPort(message, this.requestedPort)
+        if (port === null) {
           finish(failure('bundled Gateway sent an invalid listening message'))
           return
         }
-        const origin = `http://127.0.0.1:${String(message.port)}`
+        const origin = `http://127.0.0.1:${String(port)}`
         if (await this.probe(origin, probeTimeoutMs)) {
           this.boundOrigin = origin
           finish({ ok: true, gateway: origin, reused: false })

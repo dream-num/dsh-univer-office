@@ -49,8 +49,11 @@ Provider 维护两个短期 `StateCache`：
 每个插件实例通过 `GatewaySupervisor` 管理一个专属的随包 Gateway 子进程：
 
 1. **并发启动合并**：多次并发 `ensureGateway()` 共享同一次启动 Promise；启动失败、子进程退出或卸载时释放所有权并允许重试。
-2. **单进程内端口探测与回环绑定**：Supervisor 启动单个子进程并传入起始端口 `gatewayPort`（默认 `9080`）。子进程在绑定 `127.0.0.1` 监听端口时，若遇到端口被占用（`EADDRINUSE`）或被系统保留（如 Windows TCP 排除范围报的监听 `EACCES`），在当前进程内将端口逐次加一重试（直至 `65535`）；绑定成功后经专属 Node IPC 通道发送 `gateway-listening` 报告实际端口，Host 校验端口范围（`gatewayPort..65535`）并验证 Viewer 健康页通过后才对外返回 origin。
-3. **快速失败与总超时预算**：非监听阶段错误（如 Viewer 静态目录权限 `EACCES`）、非 Windows 平台特权端口（`< 1024`）的 `EACCES`、端口探测耗尽，以及整次启动超过 `gatewayStartupTimeoutMs` 时均立即中止、回收子进程并返回错误，不再按端口重复拉起子进程。
+2. **回环绑定与 IPC 确认**：每次启动拉起单个子进程并传入 `gatewayPort`（默认 `0`）。Gateway 仅在 `127.0.0.1` 监听，浏览器流量经 DSH 同源代理转发，因此默认由操作系统分配空闲回环端口，避免与已占用端口或 Windows TCP 排除范围冲突：
+   - `gatewayPort === 0`：子进程绑定 `127.0.0.1:0`，Host 通过 `gateway-listening` IPC 接收实际端口并校验其位于 `1..65535`。
+   - `gatewayPort > 0`：子进程精确绑定指定端口，Host 校验 IPC 上报端口与 `gatewayPort` 一致。
+   Host 在端口校验通过且 Viewer 健康页探测成功后才对外返回 origin。
+3. **失败与超时回收**：子进程异常退出、端口绑定失败、健康检查未通过，或整体启动超过 `gatewayStartupTimeoutMs` 时，Supervisor 立即中止并回收子进程，将错误返回调用方。
 4. **复用与回收**：复用已有进程前重新检查 IPC 连接与健康状态；多个工作区可复用同一 Gateway 进程，但每次操作仍独立执行会话文件授权。卸载时 Provider 先关闭 Unit Content Runtime Pool，再停止自己启动的 Gateway；Host 异常退出时，Gateway 在 IPC 断开后自动关闭。
 
 ## 浏览器会话 API（`/univer-api`）

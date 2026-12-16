@@ -192,13 +192,13 @@ Local paths are relative to the session working directory or absolute. With DSH'
 
 ## Configuration
 
-The defaults are designed for local use: the service starts at port `9080`. If that port is occupied or reserved by the OS, it tries `9081`, then continues upward one port at a time. Set these plugin options when you need different values:
+The defaults are designed for local use: the Gateway binds an OS-assigned loopback port automatically. Configure these plugin options when you need different values:
 
 | Field | Default | Purpose |
 | --- | --- | --- |
 | `autoOpenLivePreview` | `true` | Automatically open floating live preview windows while the agent edits a file |
 | `conversationReviewCards` | `true` | Show per-file review cards in the conversation |
-| `gatewayPort` | `9080` | Initial loopback service port; unavailable ports advance by one |
+| `gatewayPort` | `0` | Loopback service port; `0` lets the OS pick a free port, positive values bind that exact port |
 | `autoStartGateway` | `true` | Start the service on first use |
 | `gatewayStartupTimeoutMs` | `10000` | Service startup timeout |
 | `gatewayRequestTimeoutMs` | `3000` | State-read timeout |
