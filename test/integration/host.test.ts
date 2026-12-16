@@ -36,7 +36,7 @@ describe('resolved configuration', () => {
   it('uses the documented defaults', () => {
     const config = plugin.resolveConfig()
     expect(config).toMatchObject({
-      gatewayPort: 9080,
+      gatewayPort: 0,
       screenshotMaxPages: 30,
       screenshotMaxPixels: 16_777_216,
       printPdfOperationTimeoutMs: 120_000,
@@ -58,8 +58,14 @@ describe('resolved configuration', () => {
     ).toBe(0)
   })
 
+  it('accepts explicit gatewayPort 0 and positive port overrides', () => {
+    expect(plugin.resolveConfig({ gatewayPort: 0 }).gatewayPort).toBe(0)
+    expect(plugin.resolveConfig({ gatewayPort: 9080 }).gatewayPort).toBe(9080)
+  })
+
   it.each([
-    { gatewayPort: 0 },
+    { gatewayPort: -1 },
+    { gatewayPort: 65_536 },
     { screenshotMaxPages: 0 },
     { printPdfOperationTimeoutMs: 0 },
     { unitContentRuntimeMaxEntries: -1 },

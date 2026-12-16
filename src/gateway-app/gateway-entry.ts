@@ -1,18 +1,17 @@
 import process from 'node:process'
-import { GATEWAY_LISTENING, GATEWAY_MAX_PORT } from '../shared/gateway-process-protocol.js'
+import { GATEWAY_LISTENING } from '../shared/gateway-process-protocol.js'
 import { startServer } from './server.js'
 
 // DSH plugin gateway entry: bridges the plugin launcher environment
 // (UNIVER_COLLAB_GATEWAY_PORT / UNIVER_VIEW_ASSETS_ROOT) to the SDK
 // startServer contract, and serves the bundled Viewer for health checks.
 async function main(): Promise<void> {
-  const port = Number(process.env.UNIVER_COLLAB_GATEWAY_PORT ?? 9080)
+  const port = Number(process.env.UNIVER_COLLAB_GATEWAY_PORT ?? 0)
   const viewAssetsRoot = process.env.UNIVER_VIEW_ASSETS_ROOT
   const allowedRoot = process.env.UNIVER_ALLOWED_ROOT
 
   const server = await startServer({
     port,
-    maxPort: port === 0 ? 0 : GATEWAY_MAX_PORT,
     ...(viewAssetsRoot === undefined ? {} : { viewAssetsRoot }),
     ...(allowedRoot === undefined ? {} : { allowedRoot })
   })

@@ -12,7 +12,10 @@ export interface Config<Preference extends boolean | Volatile<boolean> = boolean
   autoOpenLivePreview?: Preference
   /** Live browser preference; DSH owns its resolved value. */
   conversationReviewCards?: Preference
-  /** Initial loopback port used by the bundled Gateway; unavailable ports advance by one. */
+  /**
+   * Loopback port used by the bundled Gateway. `0` lets the OS pick an available port;
+   * positive values bind that exact port.
+   */
   gatewayPort?: number
   /** Start the bundled Gateway when file state is first requested. */
   autoStartGateway?: boolean
@@ -125,7 +128,7 @@ export const Config: z<Config, Config<Volatile<boolean>>> = z.object({
     .boolean()
     .default(DEFAULT_UNIVER_SETTINGS.conversationReviewCards)
     .volatile(),
-  gatewayPort: z.natural().max(65535).default(9080),
+  gatewayPort: z.natural().max(65535).default(0),
   autoStartGateway: z.boolean().default(true),
   gatewayStartupTimeoutMs: z.natural().default(10_000),
   gatewayRequestTimeoutMs: z.natural().default(3_000),
@@ -156,7 +159,7 @@ export const Config: z<Config, Config<Volatile<boolean>>> = z.object({
 export function resolveConfig(config: Config<boolean | Volatile<boolean>> = {}): ResolvedConfig {
   const browserExecutablePath = resolveBrowserExecutablePath(config.browserExecutablePath)
   const resolved: ResolvedConfig = {
-    gatewayPort: config.gatewayPort ?? 9080,
+    gatewayPort: config.gatewayPort ?? 0,
     autoStartGateway: config.autoStartGateway ?? true,
     gatewayStartupTimeoutMs: config.gatewayStartupTimeoutMs ?? 10_000,
     gatewayRequestTimeoutMs: config.gatewayRequestTimeoutMs ?? 3_000,
@@ -183,10 +186,10 @@ export function resolveConfig(config: Config<boolean | Volatile<boolean>> = {}):
   }
   if (
     !Number.isInteger(resolved.gatewayPort) ||
-    resolved.gatewayPort < 1 ||
+    resolved.gatewayPort < 0 ||
     resolved.gatewayPort > 65_535
   ) {
-    throw new Error('univer: gatewayPort must be an integer between 1 and 65535')
+    throw new Error('univer: gatewayPort must be an integer between 0 and 65535')
   }
   for (const [name, value] of Object.entries({
     gatewayStartupTimeoutMs: resolved.gatewayStartupTimeoutMs,

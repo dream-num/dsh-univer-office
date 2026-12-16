@@ -2,13 +2,13 @@ import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import { chmod, readFile, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { createServer as createHttpServer, type Server as HttpServer } from 'node:http'
+import { createServer as createHttpServer } from 'node:http'
 import { createServer as createNetServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { closeServer, freePort, listen, occupyPortWithFreeSuccessor } from '../support/net.ts'
+import { closeServer, listen } from '../support/net.ts'
 import { importHostBundle, pluginRoot, REPO_ROOT } from '../support/paths.ts'
 
 const BINDINGS = [
@@ -48,47 +48,44 @@ describe('packaged runtime', () => {
 describe('Gateway ownership', () => {
   let plugin: any
   let service: any
-  let foreign: Server
-  let occupiedPort: number
-  let availablePort: number
+  let origin: string
+  let boundPort: number
   let workspace: string
 
   beforeAll(async () => {
     plugin = await importHostBundle(pluginRoot())
-    ;({ foreign, occupiedPort, availablePort } = await occupyPortWithFreeSuccessor())
     workspace = await realpath(await mkdtemp(join(tmpdir(), 'dsh-univer-lifecycle-')))
     service = new plugin.GatewayUniverService(
       new Context(),
-      plugin.resolveConfig({ gatewayPort: occupiedPort, tools: false })
+      plugin.resolveConfig({ tools: false, telemetry: false })
     )
   })
 
   afterAll(async () => {
     await service?.dispose()
-    await closeServer(foreign)
     await rm(workspace, { recursive: true, force: true })
   })
 
-  it('joins concurrent starts and skips a port owned by another service', async () => {
-    const origin = `http://127.0.0.1:${availablePort}`
+  it('joins concurrent starts on an OS-assigned loopback port', async () => {
     const [started, joined] = await Promise.all([service.ensureGateway(), service.ensureGateway()])
-    expect(started).toMatchObject({ ok: true, gateway: origin, reused: false })
-    expect(joined).toMatchObject({ ok: true, gateway: origin, reused: false })
-    const untouched = await fetch(`http://127.0.0.1:${occupiedPort}`)
-    expect(await untouched.text()).toBe('not a Univer Gateway')
+    expect(started).toMatchObject({ ok: true, reused: false })
+    expect(joined).toMatchObject({ ok: true, gateway: started.gateway, reused: false })
+    expect(started.gateway).toMatch(/^http:\/\/127\.0\.0\.1:[1-9]\d*$/)
+    origin = started.gateway
+    boundPort = Number(new URL(origin).port)
   })
 
   it('reuses its own running Gateway', async () => {
     const reused = await service.ensureGateway()
     expect(reused).toMatchObject({
       ok: true,
-      gateway: `http://127.0.0.1:${availablePort}`,
+      gateway: origin,
       reused: true
     })
   })
 
   it('serves the bundled Viewer', async () => {
-    const viewer = await fetch(`http://127.0.0.1:${availablePort}/`)
+    const viewer = await fetch(`${origin}/`)
     expect(viewer.ok).toBe(true)
     expect(await viewer.text()).toContain('<html')
   })
@@ -104,17 +101,37 @@ describe('Gateway ownership', () => {
   it('releases its port on dispose', async () => {
     await service.dispose()
     const released: Server = createNetServer()
-    await listen(released, availablePort)
+    await listen(released, boundPort)
     await closeServer(released)
   })
 })
 
+it('fails without touching a foreign service when an explicit gatewayPort is occupied', async () => {
+  const plugin = await importHostBundle(pluginRoot())
+  const foreign = createHttpServer((_request, response) => response.end('not a Univer Gateway'))
+  const occupiedPort = await listen(foreign)
+  const service = new plugin.GatewayUniverService(
+    new Context(),
+    plugin.resolveConfig({ gatewayPort: occupiedPort, tools: false, telemetry: false })
+  )
+  try {
+    const started = await service.ensureGateway()
+    expect(started.ok).toBe(false)
+    expect(started.reason).toContain('EADDRINUSE')
+    const untouched = await fetch(`http://127.0.0.1:${occupiedPort}`)
+    expect(await untouched.text()).toBe('not a Univer Gateway')
+  } finally {
+    await service.dispose()
+    await closeServer(foreign)
+  }
+})
+
 it.each(['together', 'in sequence'] as const)(
-  'keeps independent Gateways when two Hosts start %s on the same port (#153)',
+  'keeps independent Gateways when two Hosts start %s with default config (#153)',
   async (order) => {
     const plugin = await importHostBundle(pluginRoot())
-    const port = await freePort()
-    const config = plugin.resolveConfig({ gatewayPort: port, tools: false, telemetry: false })
+    const config = plugin.resolveConfig({ tools: false, telemetry: false })
+    expect(config.gatewayPort).toBe(0)
     const first = new plugin.GatewayUniverService(new Context(), config)
     const second = new plugin.GatewayUniverService(new Context(), config)
     try {
@@ -123,7 +140,8 @@ it.each(['together', 'in sequence'] as const)(
       const [a, b] = await Promise.all([firstStart, second.ensureGateway()])
       expect(a.ok).toBe(true)
       expect(b.ok).toBe(true)
-      expect([a.gateway, b.gateway]).toContain(`http://127.0.0.1:${port}`)
+      expect(a.gateway).toMatch(/^http:\/\/127\.0\.0\.1:[1-9]\d*$/)
+      expect(b.gateway).toMatch(/^http:\/\/127\.0\.0\.1:[1-9]\d*$/)
       expect(a.gateway).not.toBe(b.gateway)
       for (const [host, origin] of [
         [first, a.gateway],
@@ -174,30 +192,6 @@ it('closes the bound Gateway when its Host IPC channel disconnects (#153)', asyn
   }
 })
 
-it('skips a contiguous block of occupied ports inside one Gateway process', async () => {
-  const plugin = await importHostBundle(pluginRoot())
-  const { blockers, startPort, availablePort } = await occupyPortBlockWithFreeSuccessor(5)
-  const service = new plugin.GatewayUniverService(
-    new Context(),
-    plugin.resolveConfig({ gatewayPort: startPort, tools: false, telemetry: false })
-  )
-  try {
-    const started = await service.ensureGateway()
-    expect(started).toMatchObject({
-      ok: true,
-      gateway: `http://127.0.0.1:${availablePort}`,
-      reused: false
-    })
-    for (let offset = 0; offset < blockers.length; offset += 1) {
-      const response = await fetch(`http://127.0.0.1:${startPort + offset}`)
-      expect(await response.text()).toBe(`blocker-${offset}`)
-    }
-  } finally {
-    await service.dispose()
-    await Promise.all(blockers.map((blocker) => closeServer(blocker)))
-  }
-})
-
 it('fails fast with exit code 1 when view assets raise a non-listen EACCES', async () => {
   if (process.platform === 'win32' || process.getuid?.() === 0) return
   const root = pluginRoot()
@@ -210,7 +204,7 @@ it('fails fast with exit code 1 when view assets raise a non-listen EACCES', asy
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     env: {
       ...process.env,
-      UNIVER_COLLAB_GATEWAY_PORT: String(await freePort()),
+      UNIVER_COLLAB_GATEWAY_PORT: '0',
       UNIVER_VIEW_ASSETS_ROOT: lockedRoot
     }
   })
@@ -227,44 +221,6 @@ it('fails fast with exit code 1 when view assets raise a non-listen EACCES', asy
     await rm(lockedRoot, { recursive: true, force: true })
   }
 })
-
-async function occupyPortBlockWithFreeSuccessor(count: number): Promise<{
-  blockers: HttpServer[]
-  startPort: number
-  availablePort: number
-}> {
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    const probe = createNetServer()
-    const startPort = await listen(probe)
-    await closeServer(probe)
-    if (startPort + count > 65_535) continue
-
-    const blockers: HttpServer[] = []
-    let failed = false
-    for (let offset = 0; offset < count; offset += 1) {
-      const blocker = createHttpServer((_req, res) => res.end(`blocker-${offset}`))
-      try {
-        await listen(blocker, startPort + offset)
-        blockers.push(blocker)
-      } catch {
-        failed = true
-        break
-      }
-    }
-    if (!failed) {
-      const successor = createNetServer()
-      try {
-        await listen(successor, startPort + count)
-        await closeServer(successor)
-        return { blockers, startPort, availablePort: startPort + count }
-      } catch {
-        // Successor is busy; retry with a fresh range.
-      }
-    }
-    await Promise.all(blockers.map((blocker) => closeServer(blocker)))
-  }
-  throw new Error(`failed to reserve ${count} contiguous ports with a free successor`)
-}
 
 async function readNearestManifest(start: string): Promise<{ name?: string; version?: string }> {
   for (let cursor = start; ; cursor = dirname(cursor)) {
