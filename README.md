@@ -9,7 +9,7 @@
 English · [简体中文](README.zh-CN.md)
 
 [![npm](https://img.shields.io/npm/v/dsh-univer-office)](https://www.npmjs.com/package/dsh-univer-office)
-[![Node.js](https://img.shields.io/badge/Node.js-24.22.3%2B%20%7C%2026.13.1%2B-339933?logo=node.js&logoColor=white)](package.json)
+[![Node.js](https://img.shields.io/badge/Node.js-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-339933?logo=node.js&logoColor=white)](package.json)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 `dsh-univer-office` is the Univer office plugin for DeepSeek Harness (DSH). Tell the agent what you need and it can create or edit spreadsheets, documents, presentations, multidimensional tables, and canvases, or work with existing Excel, Word, and PowerPoint files. Every change is verified and stays in the conversation for you to preview, approve, or discard.
@@ -106,7 +106,7 @@ Every content type supports isolated draft editing, side-by-side semantic compar
 
 ### 1. Install the plugin
 
-Supported DSH versions follow the peer dependency ranges in [package.json](package.json), starting at `0.3.0-rc.1`; the current release is verified against `0.3.0-rc.2`.
+Requires DeepSeek Harness `0.3.0-rc.1+` (`0.3.x`, per `peerDependencies` in [package.json](package.json)) and Node.js `^24.22.3 || >=26.13.1`.
 
 If DSH is running, first press **Ctrl+C** in the terminal that started it. You can run the installation command while DSH is running, but the current DSH process will not load the new plugin automatically.
 
@@ -175,7 +175,7 @@ DSH selects these tools automatically; you normally do not need to call them man
 - **Historical review** — drafts, submitted changes, approvals, and discarded results remain in the conversation. Only the cards from the latest turn that touched a file open by default; older cards stay collapsed and load their preview when expanded.
 - **Session isolation** — each DSH session shows only its own windows, cards, and review state.
 - **English and Chinese UI** — the plugin shell and every open Viewer follow the DSH locale.
-- **Import, export, and print** — the current version can import Office files, export supported content, and print from the Univer Ribbon. Draft and review previews do not allow import or export; Board provides print only.
+- **Import, export, and print** — in the current-version (trunk) view, you can import Office files, export supported content, and print from the Univer Ribbon. Draft and review previews do not allow import or export; Board provides print only.
 - **Version history for all five Unit types** — current Sheet, Doc, Slide, Base, and Board views show time-grouped history. Read-only views can inspect versions, while editable views can restore one explicitly.
 
 ## Requirements and current limits
@@ -183,7 +183,7 @@ DSH selects these tools automatically; you normally do not need to call them man
 Local paths are relative to the session working directory or absolute. With DSH's sandbox policy active, tools can read Host-readable inputs outside the workspace. In `workspace-write`, destinations must be under a DSH writable root (workspace, granted directories where supported, or platform temporary directories). `read-only` permits queries and inspection and blocks document edits, exports, and screenshots. `danger-full-access` permits writes wherever the Host can write. For example, you can import a spreadsheet from a sibling directory into a draft in your workspace. Opening an interactive Viewer requires write access to the original. Hosts without the policy service retain workspace-only access.
 
 - DeepSeek Harness and Node.js `^24.22.3 || >=26.13.1`.
-- The file-tree preview works out of the box on DSH's built-in right sidebar. If `dsh-better-sidebar` (`^0.19.0`) is installed, the preview integrates as one of its `.univer` file viewers instead.
+- The file-tree preview works out of the box on DSH's built-in right sidebar. If `dsh-better-sidebar` (`>=0.19.0`) is installed, the preview integrates as one of its `.univer` file viewers instead.
 - Opening a legacy `.univer` file upgrades it in place to v3, even during a query in a read-only DSH session. The Host needs filesystem permission to create a backup beside the original and replace the file after migration and validation succeed. Failed upgrades leave the original unchanged. Opening the same unchanged file again reuses that backup instead of writing another copy.
 - Screenshots, PDF printing, Slide layout checks, and SVG text measurement need a local Chromium-family browser. Chrome/Chromium and Microsoft Edge are detected automatically. To point at a specific binary (for example, a browser installed in a non-standard location), set the `browserExecutablePath` option (absolute path) or the `UNIVER_RENDER_BROWSER` environment variable.
 - Slide master pages, layout pages, and speaker notes are outside the current editing scope.
