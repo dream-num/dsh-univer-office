@@ -50,7 +50,7 @@ Provider 维护两个短期 `StateCache`：
 
 1. **并发启动合并**：多次并发 `ensureGateway()` 共享同一次启动 Promise；启动失败、子进程退出或卸载时释放所有权并允许重试。
 2. **端口探测与回环绑定**：从 `gatewayPort`（默认 `9080`）开始启动子进程。子进程绑定 `127.0.0.1` 端口后，经专属 Node IPC 通道发送 `gateway-listening` 报告实际端口；Host 核对端口并验证 Viewer 健康页通过后才对外返回 origin。
-3. **端口占用递增**：若子进程以退出码 `98`（`GATEWAY_PORT_IN_USE_EXIT_CODE`）退出，Supervisor 将端口加一重试（直至 `65535`）；其他启动失败或超时（`gatewayStartupTimeoutMs`）立即中止并返回错误。
+3. **端口不可用递增**：若子进程以退出码 `98`（`GATEWAY_PORT_UNAVAILABLE_EXIT_CODE`）退出——端口被占用（`EADDRINUSE`）或被系统保留（Windows TCP 排除范围报 `EACCES`）——Supervisor 将端口加一重试（直至 `65535`）；其他启动失败或超时（`gatewayStartupTimeoutMs`）立即中止并返回错误。
 4. **复用与回收**：复用已有进程前重新检查 IPC 连接与健康状态；多个工作区可复用同一 Gateway 进程，但每次操作仍独立执行会话文件授权。卸载时 Provider 先关闭 Unit Content Runtime Pool，再停止自己启动的 Gateway；Host 异常退出时，Gateway 在 IPC 断开后自动关闭。
 
 ## 浏览器会话 API（`/univer-api`）

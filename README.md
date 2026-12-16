@@ -194,11 +194,11 @@ Local paths are relative to the session working directory or absolute. With DSH'
 
 ## Configuration
 
-The defaults are designed for local use: the service starts at port `9080`. If that port is occupied, it tries `9081`, then continues upward one port at a time. Set these plugin options when you need different values:
+The defaults are designed for local use: the service starts at port `9080`. If that port is occupied or reserved by the OS, it tries `9081`, then continues upward one port at a time. Set these plugin options when you need different values:
 
 | Field | Default | Purpose |
 | --- | --- | --- |
-| `gatewayPort` | `9080` | Initial loopback service port; occupied ports advance by one |
+| `gatewayPort` | `9080` | Initial loopback service port; unavailable ports advance by one |
 | `autoStartGateway` | `true` | Start the service on first use |
 | `gatewayStartupTimeoutMs` | `10000` | Service startup timeout |
 | `gatewayRequestTimeoutMs` | `3000` | State-read timeout |
