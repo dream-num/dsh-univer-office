@@ -25,6 +25,7 @@ on:
         default: ""
 
 permissions:
+  actions: read
   contents: read
   id-token: write
 
@@ -118,8 +119,6 @@ jobs:
           tarballs-dir: .release-tarballs
           channel: ${{ inputs.channel }}
           version: ${{ steps.resolve.outputs.version }}
-          # The bundled Gateway + Viewer + Worker tarball is ~40 MB (~54 MB JSON PUT).
-          upload-timeout-seconds: "600"
 
       - name: Notify Insider NPM release channel
         if: always()
