@@ -103,10 +103,10 @@ importers:
         specifier: ^3.20.0
         version: 3.20.0
       '@ooxml-inspector/opc':
-        specifier: ^0.3.0
+        specifier: 0.3.0
         version: 0.3.0
       '@ooxml-inspector/xml':
-        specifier: ^0.3.0
+        specifier: 0.3.0
         version: 0.3.0
       '@tailwindcss/vite':
         specifier: 4.3.3
@@ -607,7 +607,7 @@ importers:
         specifier: ^1.33.0
         version: 1.33.0(react@19.3.1)
       ooxml-inspector:
-        specifier: ^0.3.0
+        specifier: 0.3.0
         version: 0.3.0
       oxfmt:
         specifier: 0.64.0
