@@ -21,7 +21,7 @@ describe('worktree previews and comparisons', () => {
       unitId: trunk.sheet,
       range: 'E5'
     })
-    return inspected.result?.ranges?.[0]?.displayValues?.[0]?.[0]
+    return inspected.result?.ranges?.[0]?.cells?.E5
   }
 
   beforeAll(async () => {
