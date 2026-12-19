@@ -189,9 +189,9 @@ describe('Unit content through the bundled Gateway and Workers', () => {
       unitId: sheet,
       range: 'A1:B2'
     })
-    const values = inspected.result?.ranges?.[0]?.displayValues
-    expect(values?.[0]?.[0]).toBe('bundled')
-    expect(values?.[1]?.slice(0, 2)).toEqual(['left', 'right'])
+    const cells = inspected.result?.ranges?.[0]?.cells
+    expect(cells?.A1).toBe('bundled')
+    expect([cells?.A2, cells?.B2]).toEqual(['left', 'right'])
 
     const importedRange = await gateway.service.inspectUnitContent({
       ...gateway.scoped,
@@ -199,7 +199,7 @@ describe('Unit content through the bundled Gateway and Workers', () => {
       unitId: imported,
       range: 'A1:B3'
     })
-    expect(importedRange.result?.ranges?.[0]?.displayValues?.[1]?.[0]).toBe('alpha')
+    expect(importedRange.result?.ranges?.[0]?.cells?.A2).toBe('alpha')
   })
 
   it('inspects Base and Board overviews and Board elements', async () => {
