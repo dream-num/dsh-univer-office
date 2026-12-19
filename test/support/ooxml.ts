@@ -1,22 +1,3 @@
-import { readFile } from 'node:fs/promises'
-import { inflateRawSync } from 'node:zlib'
-import { XMLParser } from 'fast-xml-parser'
-
-const OOXML_ARRAY_TAGS = new Set(['row', 'c', 'metadataType', 'bk', 'rc', 'Relationship', 'sheet'])
-
-const ooxmlParser = new XMLParser({
-  ignoreAttributes: false,
-  parseTagValue: false,
-  removeNSPrefix: true,
-  alwaysCreateTextNode: true,
-  isArray: (name) => OOXML_ARRAY_TAGS.has(name)
-})
-
-/** Parse an OOXML XML part into a plain object tree for structured assertions. */
-export function parseXml<T = Record<string, unknown>>(xml: string): T {
-  return ooxmlParser.parse(xml) as T
-}
-
 /** Stored-entry ZIP writer (method 0); OOXML readers accept uncompressed parts. */
 export function storeZip(entries: ReadonlyArray<readonly [string, string | Uint8Array]>): Buffer {
   const chunks: Buffer[] = []
@@ -70,49 +51,6 @@ function crc32(bytes: Uint8Array): number {
   let crc = -1
   for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 0xff]!
   return (crc ^ -1) >>> 0
-}
-
-/**
- * Read every entry of a ZIP archive through its central directory. Supports the stored and
- * deflated methods that OOXML writers emit; ZIP64 archives are out of scope for test fixtures.
- */
-export function readZip(archive: Buffer): Map<string, Buffer> {
-  let end = archive.length - 22
-  while (end >= 0 && archive.readUInt32LE(end) !== 0x06054b50) end -= 1
-  if (end < 0) throw new Error('ZIP end of central directory not found')
-  const count = archive.readUInt16LE(end + 10)
-  let cursor = archive.readUInt32LE(end + 16)
-  const entries = new Map<string, Buffer>()
-  for (let index = 0; index < count; index += 1) {
-    if (archive.readUInt32LE(cursor) !== 0x02014b50) throw new Error('malformed ZIP directory')
-    const method = archive.readUInt16LE(cursor + 10)
-    const compressedSize = archive.readUInt32LE(cursor + 20)
-    const nameLength = archive.readUInt16LE(cursor + 28)
-    const extraLength = archive.readUInt16LE(cursor + 30)
-    const commentLength = archive.readUInt16LE(cursor + 32)
-    const localOffset = archive.readUInt32LE(cursor + 42)
-    const name = archive.toString('utf8', cursor + 46, cursor + 46 + nameLength)
-    const dataStart =
-      localOffset +
-      30 +
-      archive.readUInt16LE(localOffset + 26) +
-      archive.readUInt16LE(localOffset + 28)
-    const data = archive.subarray(dataStart, dataStart + compressedSize)
-    if (method === 0) entries.set(name, Buffer.from(data))
-    else if (method === 8) entries.set(name, inflateRawSync(data))
-    else throw new Error(`unsupported ZIP method ${method} for ${name}`)
-    cursor += 46 + nameLength + extraLength + commentLength
-  }
-  return entries
-}
-
-/** Text parts of an OOXML package on disk, keyed by part name. */
-export async function readOoxmlParts(path: string): Promise<Map<string, string>> {
-  const parts = new Map<string, string>()
-  for (const [name, bytes] of readZip(await readFile(path))) {
-    if (name.endsWith('.xml') || name.endsWith('.rels')) parts.set(name, bytes.toString('utf8'))
-  }
-  return parts
 }
 
 export const countMatches = (text: string, pattern: RegExp): number =>
