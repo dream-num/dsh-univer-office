@@ -105,14 +105,14 @@ jobs:
           batch-result-paths: .promotion/evidence
           retire-insider: "true"
 
-      - name: Notify Public NPM release channel (public available)
+      - name: Notify Public NPM release channel (finalize)
         if: always()
         continue-on-error: true
         uses: dream-num/release-actions/notify-release@v1
         with:
           event: public-promote
           status: ${{ job.status }}
-          product: dsh-univer-office (public available)
+          product: ${{ job.status == 'success' && 'dsh-univer-office (public available)' || 'dsh-univer-office (finalize)' }}
           version: ${{ needs.promote.outputs.version || inputs.version }}
           channel: ${{ needs.promote.outputs.dist_tag }}
-          summary: "Confirmed visible on public npm (${{ steps.finalize.outputs.verified-count || '0' }} packages); retired ${{ steps.finalize.outputs.retired-count || '0' }} Insider packages."
+          summary: "${{ job.status == 'success' && format('Confirmed visible on public npm ({0} packages); retired {1} Insider packages ({2} already retired).', steps.finalize.outputs.verified-count || '0', steps.finalize.outputs.retired-count || '0', steps.finalize.outputs.already-retired-count || '0') || '' }}"
