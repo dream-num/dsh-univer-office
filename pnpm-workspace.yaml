@@ -21,3 +21,10 @@ minimumReleaseAgeExclude:
   - '@univerkit/unit-comparison-viewer@1.0.0-rc.3'
   - '@amamo/*'
   - '@deepseek-ai/*'
+  - '@ooxml-inspector/drawingml@0.3.0'
+  - '@ooxml-inspector/formula@0.3.0'
+  - '@ooxml-inspector/opc@0.3.0'
+  - '@ooxml-inspector/pptx@0.3.0'
+  - '@ooxml-inspector/xlsx@0.3.0'
+  - '@ooxml-inspector/xml@0.3.0'
+  - ooxml-inspector@0.3.0

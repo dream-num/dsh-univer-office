@@ -1,20 +1,17 @@
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join, posix } from 'node:path'
+import { openPackage } from '@ooxml-inspector/opc'
+import { XmlDocument, type XmlNode } from '@ooxml-inspector/xml'
 import { FileSource } from '@univerjs/protocol'
+import { openPresentation, openWorkbook } from 'ooxml-inspector'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startGateway, type GatewayHarness } from '../support/gateway.ts'
 import { closeServer, listen, postJson } from '../support/net.ts'
-import {
-  buildDocx,
-  complexField,
-  countMatches,
-  parseXml,
-  readOoxmlParts,
-  readZip,
-  run
-} from '../support/ooxml.ts'
+import { buildDocx, complexField, countMatches, run } from '../support/ooxml.ts'
 import { repoPath } from '../support/paths.ts'
+
+const OFFICE_REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 
 /** A4 landscape one-paragraph document with the page setup imports must preserve. */
 const LANDSCAPE_DOCX = buildDocx({
@@ -73,12 +70,15 @@ describe('import and export through the bundled exchange', () => {
   it.each([
     ['slide-picture', 'ppt/slides'],
     ['layout-picture', 'ppt/slideLayouts']
-  ])('preserves the embedded image when exporting %s from a draft (#122)', async (name, folder) => {
-    const source = await readFile(repoPath('test', 'fixtures', 'exchange', `${name}.pptx`))
-    const imported = await importFile(`${name}.pptx`, source)
-    const output = await readFile(await exportUnit(imported.unitId, `${name}-out.pptx`))
-    expectPicture(output, folder, readZip(source).get('ppt/media/image1.png')!)
-  })
+  ] as const)(
+    'preserves the embedded image when exporting %s from a draft (#122)',
+    async (name, folder) => {
+      const source = await readFile(repoPath('test', 'fixtures', 'exchange', `${name}.pptx`))
+      const imported = await importFile(`${name}.pptx`, source)
+      const output = await readFile(await exportUnit(imported.unitId, `${name}-out.pptx`))
+      expectPicture(output, folder, openPackage(source).part('/ppt/media/image1.png')!.bytes())
+    }
+  )
 
   it('uses a transparent placeholder for an external image without fetching it on export (#122)', async () => {
     let requests = 0
@@ -223,7 +223,7 @@ describe('import and export through the bundled exchange', () => {
 
     async function createPictureDraft(kind: 'doc' | 'sheet') {
       const source = await readFile(repoPath('test', 'fixtures', 'exchange', 'slide-picture.pptx'))
-      const png = readZip(source).get('ppt/media/image1.png')!
+      const png = openPackage(source).part('/ppt/media/image1.png')!.bytes()
       const draft = await gateway.createWorktree(`embedded-${kind}`)
       const unitId = await gateway.createUnit(draft, kind, 'Picture')
       const form = new FormData()
@@ -321,52 +321,20 @@ describe('import and export through the bundled exchange', () => {
         value: true
       })
 
-      const parts = await readOoxmlParts(
-        await exportUnit(unitId, 'array.xlsx', { worktreeId: draft })
+      const workbook = openWorkbook(
+        await readFile(await exportUnit(unitId, 'array.xlsx', { worktreeId: draft }))
       )
-      const sheetXml = parts.get('xl/worksheets/sheet1.xml')
-      expect(sheetXml).toBeDefined()
-      interface SheetCellXml {
-        '@_r': string
-        '@_cm'?: string
-        f?: { '@_t'?: string; '@_ref'?: string; '#text'?: string }
-        v?: { '#text'?: string }
-      }
-      const sheet = parseXml<{
-        worksheet?: { sheetData?: { row?: Array<{ c?: SheetCellXml[] }> } }
-      }>(sheetXml!)
-      const cells = new Map(
-        (sheet.worksheet?.sheetData?.row ?? [])
-          .flatMap((row) => row.c ?? [])
-          .map((cell) => [cell['@_r'], cell])
-      )
-
-      expect(Number(cells.get('B1')?.v?.['#text'])).toBe(40)
-      expect(cells.get('C1')).toMatchObject({
-        '@_r': 'C1',
-        f: {
-          '@_t': 'array',
-          '@_ref': 'C1:C4',
-          '#text': expect.stringContaining('SEQUENCE(A1)')
-        }
+      const sheet = workbook.worksheetAt(0)
+      expect(sheet).toBeDefined()
+      expect(sheet!.cell('B1').value).toBe(40)
+      expect(sheet!.cell('C1').formula()).toMatchObject({
+        type: 'array',
+        isMaster: true,
+        isDynamic: true,
+        text: expect.stringContaining('SEQUENCE(A1)'),
+        range: { ref: 'C1:C4' }
       })
-      expect(Number(cells.get('C1')?.v?.['#text'])).toBe(1)
-      expect(Number(cells.get('C2')?.v?.['#text'])).toBe(2)
-      expect(Number(cells.get('C3')?.v?.['#text'])).toBe(3)
-      expect(Number(cells.get('C4')?.v?.['#text'])).toBe(4)
-
-      const cmIndex = Number(cells.get('C1')?.['@_cm'])
-      expect(cmIndex).toBeGreaterThan(0)
-      const metadataXml = parts.get('xl/metadata.xml')
-      expect(metadataXml).toBeDefined()
-      const metadata = parseXml<{
-        metadata?: {
-          metadataTypes?: { metadataType?: Array<{ '@_name'?: string }> }
-          cellMetadata?: { bk?: Array<{ rc?: Array<{ '@_t'?: string }> }> }
-        }
-      }>(metadataXml!).metadata
-      const typeIndex = Number(metadata?.cellMetadata?.bk?.[cmIndex - 1]?.rc?.[0]?.['@_t'])
-      expect(metadata?.metadataTypes?.metadataType?.[typeIndex - 1]?.['@_name']).toBe('XLDAPR')
+      expect(sheet!.range('C1:C4').values()).toEqual([[1], [2], [3], [4]])
     })
 
     it('exports a merged tool-imported Slide directly from trunk via the Gateway route', async () => {
@@ -392,7 +360,7 @@ describe('import and export through the bundled exchange', () => {
       expectPicture(
         await readFile(output),
         'ppt/slides',
-        readZip(source).get('ppt/media/image1.png')!
+        openPackage(source).part('/ppt/media/image1.png')!.bytes()
       )
     })
 
@@ -412,7 +380,7 @@ describe('import and export through the bundled exchange', () => {
       expectPicture(
         await exportFromRibbon(imported.import.unitID, 3, 'pptx'),
         'ppt/slides',
-        readZip(source).get('ppt/media/image1.png')!
+        openPackage(source).part('/ppt/media/image1.png')!.bytes()
       )
     })
 
@@ -436,7 +404,11 @@ describe('import and export through the bundled exchange', () => {
       expect(exported.export?.fileID).toEqual(expect.any(String))
       const downloaded = await download(exported.export.fileID)
       expect(downloaded.ok).toBe(true)
-      expect((await downloaded.arrayBuffer()).byteLength).toBeGreaterThan(0)
+      const workbook = openWorkbook(new Uint8Array(await downloaded.arrayBuffer()))
+      expect(workbook.worksheetAt(0)?.range('A1:B2').values()).toEqual([
+        ['name', 'value'],
+        ['server', 7]
+      ])
     })
 
     it.each([
@@ -488,11 +460,14 @@ describe('import and export through the bundled exchange', () => {
             .join('')
         })
       )
-      const document = (
-        await readOoxmlParts(await exportUnit(imported.unitId, 'bidi-out.docx'))
-      ).get('word/document.xml')!
-      expect(countMatches(document, /<w:bidi\/>/)).toBe(0)
-      expect(countMatches(document, /<w:bidi w:val="0"\/>/)).toBe(paragraphs.length)
+      const document = openPackage(
+        await readFile(await exportUnit(imported.unitId, 'bidi-out.docx'))
+      )
+        .part('/word/document.xml')
+        ?.text()
+      expect(document).toBeDefined()
+      expect(countMatches(document!, /<w:bidi\/>/)).toBe(0)
+      expect(countMatches(document!, /<w:bidi w:val="0"\/>/)).toBe(paragraphs.length)
       expect(document).toContain('<w:pgSz w:w="11906" w:h="16838"/>')
     })
 
@@ -513,11 +488,12 @@ describe('import and export through the bundled exchange', () => {
       )
       expect(model.value).toEqual(['PAGE', 'NUMPAGES'])
 
-      const parts = await readOoxmlParts(await exportUnit(imported.unitId, 'fields-out.docx'))
-      const footers = [...parts]
-        .filter(([name]) => name.startsWith('word/footer'))
-        .map(([, xml]) => xml)
-      const footer = footers.join('')
+      const pkg = openPackage(await readFile(await exportUnit(imported.unitId, 'fields-out.docx')))
+      const footer = pkg
+        .parts()
+        .filter((part) => part.path.startsWith('/word/footer') && part.path.endsWith('.xml'))
+        .map((part) => part.text())
+        .join('')
       expect(countMatches(footer, /<w:fldChar /)).toBe(6)
       expect(footer).toMatch(/<w:instrText[^>]*>\s*PAGE\s*</)
       expect(footer).toMatch(/<w:instrText[^>]*>\s*NUMPAGES\s*</)
@@ -615,14 +591,14 @@ describe('import and export through the bundled exchange', () => {
     })
 
     it.fails('writes heading paragraph styles for API-authored headings (#105)', async () => {
-      const parts = await readOoxmlParts(await exportUnit(headingDoc, 'headings.docx'))
-      expect(parts.get('word/document.xml')).toMatch(/<w:pStyle w:val="Heading1"\/>/)
-      expect(parts.get('word/styles.xml')).toMatch(/w:styleId="Heading1"/)
+      const pkg = openPackage(await readFile(await exportUnit(headingDoc, 'headings.docx')))
+      expect(pkg.part('/word/document.xml')?.text()).toMatch(/<w:pStyle w:val="Heading1"\/>/)
+      expect(pkg.part('/word/styles.xml')?.text()).toMatch(/w:styleId="Heading1"/)
     })
 
     describe('Base to xlsx', () => {
-      let workbook: Map<string, string>
-      let progress: { value: number; numFmtId: string }
+      let workbook: ReturnType<typeof openWorkbook>
+      let progress: { value: number; numFmtId: number }
       let tableNames: Array<string | undefined>
 
       beforeAll(async () => {
@@ -638,32 +614,33 @@ describe('import and export through the bundled exchange', () => {
            return true;`
         )
         expect(written).toMatchObject({ committed: true, value: true })
-        workbook = await readOoxmlParts(await exportUnit(base, 'base.xlsx'))
+        workbook = openWorkbook(await readFile(await exportUnit(base, 'base.xlsx')))
 
-        const cell = workbook
-          .get('xl/worksheets/sheet1.xml')
-          ?.match(/<c r="[A-Z]+2" s="(\d+)"><v>(0\.88|88)<\/v><\/c>/)
-        const cellXfs = workbook.get('xl/styles.xml')?.match(/<cellXfs[\s\S]*?<\/cellXfs>/)?.[0]
-        const numFmtId = [...(cellXfs ?? '').matchAll(/<xf [^>]*?numFmtId="(\d+)"/g)][
-          Number(cell?.[1])
-        ]?.[1]
-        expect(cell, 'exported Progress cell').toBeDefined()
+        const sheet = workbook.worksheetAt(0)
+        expect(sheet).toBeDefined()
+        let progressCell: ReturnType<NonNullable<typeof sheet>['cell']> | undefined
+        for (const cell of sheet!.iterCells()) {
+          if (cell.row === 2 && (cell.value === 0.88 || cell.value === 88)) {
+            progressCell = cell
+            break
+          }
+        }
+        expect(progressCell, 'exported Progress cell').toBeDefined()
+        const numFmtId = progressCell!.style()?.numFmt.id
         expect(numFmtId, 'Progress cell number format').toBeDefined()
-        progress = { value: Number(cell![2]), numFmtId: numFmtId! }
+        progress = { value: progressCell!.value as number, numFmtId: numFmtId! }
 
-        tableNames = [...workbook]
-          .filter(([name]) => /^xl\/tables\/table\d+\.xml$/.test(name))
-          .map(([, xml]) => xml.match(/<table [^>]*? name="([^"]*)"/)?.[1])
+        tableNames = sheet!.tables().map((table) => table.name)
         expect(tableNames).toEqual([expect.any(String)])
       })
 
       it('keeps the Chinese table name on the worksheet', () => {
-        expect(workbook.get('xl/workbook.xml')).toContain('<sheet name="点位台账"')
+        expect(workbook.worksheet('点位台账')).toBeDefined()
       })
 
       it('displays a Progress value of 88 as 88% in Excel (#105)', () => {
         // Built-in formats 9 and 10 are percentages: Excel multiplies the stored value by 100.
-        const percent = progress.numFmtId === '9' || progress.numFmtId === '10'
+        const percent = progress.numFmtId === 9 || progress.numFmtId === 10
         expect(percent ? progress.value * 100 : progress.value).toBe(88)
       })
 
@@ -673,76 +650,9 @@ describe('import and export through the bundled exchange', () => {
     })
 
     describe('Slide table text color (#190)', () => {
-      interface SlideSrgbClrXml {
-        '@_val'?: string
-        alpha?: { '@_val'?: string }
-      }
-      interface SlideCellXml {
-        txBody?: {
-          p?:
-            | Array<{
-                r?:
-                  | Array<{
-                      rPr?: { solidFill?: { srgbClr?: SlideSrgbClrXml } }
-                      t?: { '#text'?: string }
-                    }>
-                  | {
-                      rPr?: { solidFill?: { srgbClr?: SlideSrgbClrXml } }
-                      t?: { '#text'?: string }
-                    }
-              }>
-            | {
-                r?:
-                  | Array<{
-                      rPr?: { solidFill?: { srgbClr?: SlideSrgbClrXml } }
-                      t?: { '#text'?: string }
-                    }>
-                  | {
-                      rPr?: { solidFill?: { srgbClr?: SlideSrgbClrXml } }
-                      t?: { '#text'?: string }
-                    }
-              }
-        }
-        tcPr?: { solidFill?: { srgbClr?: SlideSrgbClrXml } }
-      }
-      interface SlideXml {
-        sld?: {
-          cSld?: {
-            spTree?: {
-              graphicFrame?:
-                | Array<{
-                    graphic?: {
-                      graphicData?: {
-                        tbl?: {
-                          tr?:
-                            | Array<{ tc?: SlideCellXml | SlideCellXml[] }>
-                            | { tc?: SlideCellXml | SlideCellXml[] }
-                        }
-                      }
-                    }
-                  }>
-                | {
-                    graphic?: {
-                      graphicData?: {
-                        tbl?: {
-                          tr?:
-                            | Array<{ tc?: SlideCellXml | SlideCellXml[] }>
-                            | { tc?: SlideCellXml | SlideCellXml[] }
-                        }
-                      }
-                    }
-                  }
-            }
-          }
-        }
-      }
-
-      const asArray = <T>(value: T | T[] | undefined): T[] =>
-        value === undefined ? [] : Array.isArray(value) ? value : [value]
-
       const cells = new Map<
         string,
-        { textColor: SlideSrgbClrXml | undefined; cellFill: SlideSrgbClrXml | undefined }
+        { textColor: SlideSrgbColor | undefined; cellFill: SlideSrgbColor | undefined }
       >()
 
       beforeAll(async () => {
@@ -779,24 +689,21 @@ describe('import and export through the bundled exchange', () => {
         )
         expect(written).toMatchObject({ committed: true, value: true })
 
-        const parts = await readOoxmlParts(await exportUnit(slide, 'slide-table-colors.pptx'))
-        const slideXml = parts.get('ppt/slides/slide1.xml')
-        expect(slideXml, 'exported slide1.xml').toBeDefined()
+        const presentation = openPresentation(
+          await readFile(await exportUnit(slide, 'slide-table-colors.pptx'))
+        )
+        const firstSlide = presentation.slideAt(0)
+        expect(firstSlide, 'exported slide1.xml').toBeDefined()
 
-        const parsed = parseXml<SlideXml>(slideXml!)
-        const tables = asArray(parsed.sld?.cSld?.spTree?.graphicFrame).flatMap((frame) => {
-          const tbl = frame.graphic?.graphicData?.tbl
-          return tbl === undefined ? [] : [tbl]
-        })
-        for (const tbl of tables) {
-          for (const row of asArray(tbl.tr)) {
-            for (const cell of asArray(row.tc)) {
-              const runs = asArray(cell.txBody?.p).flatMap((paragraph) => asArray(paragraph.r))
-              const label = runs.map((textRun) => textRun.t?.['#text'] ?? '').join('')
+        for (const tbl of firstSlide!.xmlDocument().descendants('tbl')) {
+          for (const row of tbl.childrenNamed('tr')) {
+            for (const cell of row.childrenNamed('tc')) {
+              const runs = cell.child('txBody')?.descendants('r') ?? []
+              const label = runs.map((textRun) => textRun.child('t')?.text() ?? '').join('')
               if (label.length === 0) continue
               cells.set(label, {
-                textColor: runs[0]?.rPr?.solidFill?.srgbClr,
-                cellFill: cell.tcPr?.solidFill?.srgbClr
+                textColor: readSrgbColor(runs[0]?.child('rPr')),
+                cellFill: readSrgbColor(cell.child('tcPr'))
               })
             }
           }
@@ -804,63 +711,108 @@ describe('import and export through the bundled exchange', () => {
 
         expect([...cells.keys()]).toEqual(['hex', 'rgb', 'RGB', 'rgba', 'RGBA'])
         for (const entry of cells.values()) {
-          expect(entry.cellFill?.['@_val']).toBe('F4F5F7')
+          expect(entry.cellFill?.val).toBe('F4F5F7')
         }
       })
 
       it('writes valid hex srgbClr for #0F1115 table cell text (#190)', () => {
         const textColor = cells.get('hex')?.textColor
-        expect(textColor?.['@_val']).toMatch(/^[0-9A-Fa-f]{6}$/)
-        expect(textColor?.['@_val']?.toUpperCase()).toBe('0F1115')
+        expect(textColor?.val).toMatch(/^[0-9A-Fa-f]{6}$/)
+        expect(textColor?.val?.toUpperCase()).toBe('0F1115')
       })
 
       it.fails('converts rgb(15,17,21) table cell text color to 6-digit hex (#190)', () => {
         const textColor = cells.get('rgb')?.textColor
-        expect(textColor?.['@_val']).toMatch(/^[0-9A-Fa-f]{6}$/)
-        expect(textColor?.['@_val']?.toUpperCase()).toBe('0F1115')
+        expect(textColor?.val).toMatch(/^[0-9A-Fa-f]{6}$/)
+        expect(textColor?.val?.toUpperCase()).toBe('0F1115')
       })
 
       it.fails('converts RGB(15,17,21) table cell text color to 6-digit hex (#190)', () => {
         const textColor = cells.get('RGB')?.textColor
-        expect(textColor?.['@_val']).toMatch(/^[0-9A-Fa-f]{6}$/)
-        expect(textColor?.['@_val']?.toUpperCase()).toBe('0F1115')
+        expect(textColor?.val).toMatch(/^[0-9A-Fa-f]{6}$/)
+        expect(textColor?.val?.toUpperCase()).toBe('0F1115')
       })
 
       it.fails('converts rgba(15,17,21,0.55) table cell text color to hex with OOXML alpha (#190)', () => {
         const textColor = cells.get('rgba')?.textColor
-        expect(textColor?.['@_val']).toMatch(/^[0-9A-Fa-f]{6}$/)
-        expect(textColor?.['@_val']?.toUpperCase()).toBe('0F1115')
-        expect(Number(textColor?.alpha?.['@_val'])).toBe(55000)
+        expect(textColor?.val).toMatch(/^[0-9A-Fa-f]{6}$/)
+        expect(textColor?.val?.toUpperCase()).toBe('0F1115')
+        expect(Number(textColor?.alpha)).toBe(55000)
       })
 
       it.fails('converts RGBA(15,17,21,0.55) table cell text color to hex with OOXML alpha (#190)', () => {
         const textColor = cells.get('RGBA')?.textColor
-        expect(textColor?.['@_val']).toMatch(/^[0-9A-Fa-f]{6}$/)
-        expect(textColor?.['@_val']?.toUpperCase()).toBe('0F1115')
-        expect(Number(textColor?.alpha?.['@_val'])).toBe(55000)
+        expect(textColor?.val).toMatch(/^[0-9A-Fa-f]{6}$/)
+        expect(textColor?.val?.toUpperCase()).toBe('0F1115')
+        expect(Number(textColor?.alpha)).toBe(55000)
       })
     })
   })
 })
 
+interface SlideSrgbColor {
+  readonly val: string | undefined
+  readonly alpha: string | undefined
+}
+
+function readSrgbColor(node: XmlNode | undefined): SlideSrgbColor | undefined {
+  const srgbClr = node?.child('solidFill')?.child('srgbClr')
+  if (srgbClr === undefined) return undefined
+  return {
+    val: srgbClr.attr('val'),
+    alpha: srgbClr.child('alpha')?.attr('val')
+  }
+}
+
 // Follow the picture's relationship on its original kind of page so an orphaned media file
 // or a layout picture flattened onto a slide cannot pass the round-trip check.
-function expectPicture(output: Buffer, folder: string, expectedImage: Buffer): void {
-  const parts = readZip(output)
-  const pictures: Buffer[] = []
-  for (const [path, xml] of parts) {
-    if (posix.dirname(path) !== folder || !path.endsWith('.xml')) continue
-    for (const [, id] of xml.toString('utf8').matchAll(/<a:blip\b[^>]*\br:embed="([^"]+)"/g)) {
-      const rels = parts.get(`${folder}/_rels/${posix.basename(path)}.rels`)?.toString('utf8')
-      const rel = rels?.match(/<Relationship\s[^>]+>/g)?.find((tag) => tag.includes(` Id="${id}"`))
-      const target = rel?.match(/ Target="([^"]+)"/)?.[1]
-      expect(target).toBeDefined()
-      const image = parts.get(posix.join(folder, target!))
-      expect(image).toBeDefined()
-      pictures.push(image!)
+function expectPicture(
+  output: Uint8Array,
+  folder: 'xl/drawings' | 'ppt/slides' | 'ppt/slideLayouts' | 'word',
+  expectedImage: Uint8Array
+): void {
+  const pictures: Uint8Array[] = []
+  if (folder === 'xl/drawings') {
+    for (const worksheet of openWorkbook(output).worksheets()) {
+      for (const picture of worksheet.pictures()) {
+        const bytes = picture.imagePart()?.bytes()
+        expect(bytes).toBeDefined()
+        pictures.push(bytes!)
+      }
+    }
+  } else if (folder === 'ppt/slides') {
+    for (const slide of openPresentation(output).slides()) {
+      for (const picture of slide.pictures()) {
+        const bytes = picture.imagePart()?.bytes()
+        expect(bytes).toBeDefined()
+        pictures.push(bytes!)
+      }
+    }
+  } else if (folder === 'ppt/slideLayouts') {
+    for (const layout of openPresentation(output).parts.slideLayouts()) {
+      for (const child of layout.cSld.spTree.children) {
+        if (child.type !== 'pic') continue
+        const embed = child.blipFill.blip?.embed
+        expect(embed).toBeDefined()
+        const bytes = layout.rawPart.resolveRel(embed!)?.bytes()
+        expect(bytes).toBeDefined()
+        pictures.push(bytes!)
+      }
+    }
+  } else {
+    const pkg = openPackage(output)
+    for (const part of pkg.parts()) {
+      if (posix.dirname(part.path) !== '/word' || !part.path.endsWith('.xml')) continue
+      for (const blip of XmlDocument.parseBytes(part.bytes()).descendants('blip')) {
+        const embed = blip.attr('embed', OFFICE_REL_NS)
+        if (embed === undefined) continue
+        const bytes = part.resolveRel(embed)?.bytes()
+        expect(bytes).toBeDefined()
+        pictures.push(bytes!)
+      }
     }
   }
-  expect(pictures).toEqual([expectedImage])
+  expect(pictures.map((bytes) => Buffer.from(bytes))).toEqual([Buffer.from(expectedImage)])
 }
 
 async function waitForExchangeTask(exchangeBase: string, taskId: string): Promise<any> {
