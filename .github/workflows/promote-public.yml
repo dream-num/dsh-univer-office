@@ -16,7 +16,7 @@ on:
 
 permissions:
   actions: read
-  contents: write
+  contents: read
   id-token: write
 
 concurrency:
@@ -31,6 +31,14 @@ jobs:
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+    outputs:
+      version: ${{ steps.promote.outputs.version }}
+      dist_tag: ${{ steps.promote.outputs.dist-tag }}
+      evidence_artifact_name: ${{ steps.promote.outputs.evidence-artifact-name }}
 
     steps:
       - name: Setup Node.js
@@ -45,6 +53,7 @@ jobs:
           version: ${{ inputs.version }}
           mode: submit
           provenance: "true"
+          skip-retire: "true"
           source-workflow: release.yml
           publish-job: publish
 
@@ -59,13 +68,51 @@ jobs:
           tag: v${{ steps.promote.outputs.version }}
           commit: ${{ steps.promote.outputs.commit }}
 
-      - name: Notify Public NPM release channel
+      - name: Notify Public NPM release channel (submitted)
         if: always()
         continue-on-error: true
         uses: dream-num/release-actions/notify-release@v1
         with:
           event: public-promote
           status: ${{ job.status }}
-          product: dsh-univer-office
+          product: dsh-univer-office (submitted)
           version: ${{ steps.promote.outputs.version || inputs.version }}
-          batch-result-path: .promotion/batch/batch-result.json
+          channel: ${{ steps.promote.outputs.dist-tag }}
+          batch-result-path: ${{ steps.promote.outputs.batch-result-path }}
+
+  finalize:
+    name: Finalize Public NPM (visibility & retire)
+    needs: promote
+    if: ${{ needs.promote.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Download promotion evidence
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.promote.outputs.evidence_artifact_name }}
+          path: .promotion/evidence
+
+      - id: finalize
+        name: Wait for public npm visibility and retire Insider artifacts
+        uses: dream-num/release-actions/finalize-public-promotion@v1
+        with:
+          batch-result-paths: .promotion/evidence
+          retire-insider: "true"
+
+      - name: Notify Public NPM release channel (public available)
+        if: always()
+        continue-on-error: true
+        uses: dream-num/release-actions/notify-release@v1
+        with:
+          event: public-promote
+          status: ${{ job.status }}
+          product: dsh-univer-office (public available)
+          version: ${{ needs.promote.outputs.version || inputs.version }}
+          channel: ${{ needs.promote.outputs.dist_tag }}
+          summary: "Confirmed visible on public npm (${{ steps.finalize.outputs.verified-count || '0' }} packages); retired ${{ steps.finalize.outputs.retired-count || '0' }} Insider packages."
