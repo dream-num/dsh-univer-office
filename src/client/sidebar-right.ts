@@ -1,6 +1,14 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 
 /**
+ * The native DSH right-Sidebar tab type registered for `.univer` files, and the
+ * kind name it is claimed by. Kept in this non-JSX module so other client
+ * surfaces can open that exact tab type without depending on a React component.
+ */
+export const UNIVER_SIDEBAR_TAB_ID = 'dsh-univer-office'
+export const UNIVER_SIDEBAR_TAB_KIND = 'univer'
+
+/**
  * The DSH right-Sidebar surface this plugin consumes: the native tab-type
  * registry and the tab-body seat.
  *
@@ -51,7 +59,14 @@ export interface SidebarRightTabBodyInjected {
    * `tab.contentId` is consumed: it is the resource address, and therefore
    * this plugin's only route to the file and session behind the tab.
    */
-  readonly useTabInfo: () => { readonly tab: { readonly contentId: string } }
+  readonly useTabInfo: () => {
+    readonly tab: {
+      readonly contentId: string
+      readonly navigation?: {
+        readonly params?: Readonly<Record<string, unknown>>
+      }
+    }
+  }
 }
 
 /** The tab-type registry, or undefined on a host without the right Sidebar. */

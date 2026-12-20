@@ -1,5 +1,6 @@
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { FileState } from '../../shared/wire/state.ts'
+import type { ImportForEditResult } from '../../shared/wire/office-edit.ts'
 import type { EnsureGatewayResult, UniverStatus } from '../../shared/wire/status.ts'
 
 /** Structured Host failure retained for UI decisions that depend on the error code. */
@@ -62,6 +63,24 @@ export function getFileState(
     `/univer-api/state?file=${encodeURIComponent(file)}&sessionId=${encodeURIComponent(sessionId)}`,
     { signal }
   )
+}
+
+/**
+ * Import one Office file opened in DSH's built-in preview into a new .univer
+ * copy with its own draft worktree. The Host owns path authorization and picks
+ * a sibling target that does not overwrite any existing file.
+ */
+export function importOfficeForEdit(
+  sessionId: SessionId,
+  source: string,
+  signal: AbortSignal
+): Promise<ImportForEditResult> {
+  return request('/univer-api/import-for-edit', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId, source }),
+    signal
+  })
 }
 
 /** A projected file was removed (or never successfully created) in the session workspace. */

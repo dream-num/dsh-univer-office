@@ -74,6 +74,14 @@ Host 从根插件 `Config` 的两个 `volatile` 字段派生配置表单，Clien
 
 两条路径共享同一预览正文组件 [UniverPreviewBody](../../src/client/components/univer-preview-body.tsx)，复用 `FileState` 轮询并以主线 URL 打开完整 Viewer，由 Viewer 内部处理版本切换与 worktree 审阅。
 
+### 与 DSH 自带 Office 预览的交接
+
+DSH 自带的右侧栏文档预览（`.docx`/`.xlsx`/`.pptx`/`.csv` 等）保持只读查看职责；插件不接管这些格式的文件树预览，而是在其标题栏的 `sidebar.right.tab.document.actions` 插槽注册 `OfficeEditAction`（仅当宿主提供 `sidebarRightTabs` 时注册）。该插槽在 DSH 0.3.0-rc.2 起提供，向贡献组件传入 `absolutePath` 与本会话 `sessionId`。组件用 `isOfficeImportablePath` 判断扩展名，对不可导入的文件直接返回 `null`。
+
+点击 **在 Univer 中编辑** 后，组件调用 `POST /univer-api/import-for-edit`（见 [Host 服务](host-service.md)）；成功时 Host 返回新 `.univer` 副本的绝对路径与草稿 worktree id。组件用 `sessionFileAddress(sessionId, file)` 构造 DSH 文件资源地址，并调用 `ctx.sidebarRight.openResource(address, { kind: 'univer', params: { worktree } })` 在原生右侧栏打开该 `.univer` 标签页。这里显式指定插件的 `univer` 标签类型，避免安装了 `dsh-better-sidebar` 时文件地址被其优先级更高的文件查看器接管而丢失 worktree 参数。`UniverSidebarTabBody` 从 `tab.navigation.params.worktree` 读取目标，传给 `UniverPreviewBody`；后者优先使用该 worktree 的 `openUrl`（草稿打开 URL），缺失时才回退到主线 `viewerUrl`。因此这条入口直接打开可编辑的草稿，而普通文件树入口仍在主线视图打开。
+
+交接不修改原 Office 文件，也不覆盖已有 `.univer` 文件；新副本的合入、丢弃、版本比较与导出继续由既有 Viewer 和审阅流程负责。未提供原生右侧栏的宿主不会显示该按钮；沙箱拒绝写入、会话不可用或导入失败时，按钮旁就地显示本地化错误并允许重试。
+
 ### Gateway 状态恢复诊断
 
 卡片、浮窗与文件树预览共用诊断逻辑：仅当文件查询返回 `GATEWAY_UNAVAILABLE` 或文件状态标记 Gateway 未运行时，才查询 `/univer-api/status`；确认停止或失败后展示启动按钮，诊断期间每 2 秒复查一次，待 Viewer 恢复或组件卸载时停止轮询。

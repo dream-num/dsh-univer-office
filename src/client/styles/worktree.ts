@@ -43,4 +43,14 @@ export const worktreeStyles = `
 .uvf_fileView{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;height:100%;background:var(--dsw-alias-bg-base,#fff)}
 .uvf_fileView>.uvf_units{flex:none}
 .uvf_fileView .uvf_note{color:var(--dsw-alias-label-tertiary,#7d8798)}
+.uvf_officeEdit{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+.uvf_officeEditBtn{display:inline-flex;align-items:center;gap:5px;flex:none;height:28px;padding:0 9px;border:1px solid color-mix(in srgb,#5b6cff 26%,var(--dsw-alias-border-l2,#dfe3eb));border-radius:8px;background:color-mix(in srgb,#5b6cff 7%,var(--dsw-alias-bg-base,#fff));color:var(--dsw-alias-label-primary,#1c2330);font:inherit;font-size:12px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;transition:background .12s ease,border-color .12s ease}
+.uvf_officeEditBtn:hover:not(:disabled){border-color:color-mix(in srgb,#5b6cff 46%,var(--dsw-alias-border-l2,#dfe3eb));background:color-mix(in srgb,#5b6cff 13%,var(--dsw-alias-bg-base,#fff))}
+.uvf_officeEditBtn:focus-visible{outline:2px solid #5b6cff;outline-offset:2px}
+.uvf_officeEditBtn:disabled{opacity:.62;cursor:default}
+.uvf_officeEditBtn svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.uvf_officeEditNotice,.uvf_officeEditError{min-width:0;max-width:24ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;line-height:1.2}
+.uvf_officeEditNotice{color:var(--dsw-alias-label-secondary,#566174)}
+.uvf_officeEditError{color:var(--dsw-alias-label-danger,#c43c3c)}
+@media (prefers-reduced-motion:reduce){.uvf_officeEditBtn{transition:none}}
 `

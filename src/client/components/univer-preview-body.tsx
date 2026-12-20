@@ -21,12 +21,19 @@ export function UniverPreviewBody(props: {
   readonly title: string
   /** The entry point that opened this preview, for diagnostics. */
   readonly surface: string
+  /** Open this draft worktree instead of trunk, for a handoff into editing. */
+  readonly worktreeId?: string | undefined
 }): React.ReactElement {
   const { t, viewerLocale } = useUniverLocale(props.ctx)
   // Entry points hand over the wire session id; branding it is this plugin's
   // client-side boundary conversion (the brand has no runtime representation).
   const observation = useUniverStates([props.path], props.sessionId as SessionId)[props.path]
-  const target = observation?.state?.viewerUrl ?? undefined
+  const state = observation?.state
+  const worktree =
+    props.worktreeId === undefined || state === undefined
+      ? undefined
+      : state.worktrees.find((entry) => entry.worktreeId === props.worktreeId)
+  const target = worktree?.openUrl ?? state?.viewerUrl ?? undefined
   const url = target === undefined ? undefined : localizeViewerUrl(target, viewerLocale)
 
   return (
