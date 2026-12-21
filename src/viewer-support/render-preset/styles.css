@@ -1,5 +1,6 @@
 @import '@univerjs/design/lib/index.css';
 @import '@univerjs/ui/lib/index.css';
+@import '@univerjs/find-replace/lib/index.css';
 @import '@univerjs/docs-ui/lib/index.css';
 @import '@univerjs/docs-drawing-ui/lib/index.css';
 @import '@univerjs/docs-hyper-link-ui/lib/index.css';
@@ -28,6 +29,7 @@
 @import '@univerjs-pro/docs-callout-ui/lib/index.css';
 @import '@univerjs-pro/docs-chart-ui/lib/index.css';
 @import '@univerjs-pro/docs-code-ui/lib/index.css';
+@import '@univerjs-pro/docs-column-ui/lib/index.css';
 @import '@univerjs-pro/docs-latex-ui/lib/index.css';
 @import '@univerjs-pro/docs-print/lib/index.css';
 @import '@univerjs-pro/docs-list-ui/lib/index.css';
