@@ -67,6 +67,7 @@ jobs:
         with:
           tag: v${{ steps.promote.outputs.version }}
           commit: ${{ steps.promote.outputs.commit }}
+          github-token: ${{ github.token }}
 
       - name: Notify Public NPM release channel (submitted)
         if: always()
