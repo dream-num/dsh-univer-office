@@ -49,6 +49,8 @@ const SDK_LOCALES = {
 
 const PACKAGES = [
   '@univerjs/design',
+  '@univerjs/engine-formula',
+  '@univerjs/find-replace',
   '@univerjs/sheets',
   '@univerjs/sheets-ui',
   '@univerjs/sheets-formula',
@@ -88,12 +90,15 @@ const PACKAGES = [
   '@univerjs/sheets-crosshair-highlight',
   '@univerjs/sheets-data-validation',
   '@univerjs/sheets-data-validation-ui',
+  '@univerjs/sheets-drawing',
   '@univerjs/sheets-drawing-ui',
   '@univerjs/sheets-filter',
   '@univerjs/sheets-filter-ui',
   '@univerjs/sheets-hyper-link',
   '@univerjs/sheets-hyper-link-ui',
+  '@univerjs/sheets-note',
   '@univerjs/sheets-note-ui',
+  '@univerjs/sheets-numfmt',
   '@univerjs/sheets-numfmt-ui',
   '@univerjs-pro/sheets-outline-ui',
   '@univerjs-pro/sheets-pivot',
@@ -104,6 +109,7 @@ const PACKAGES = [
   '@univerjs-pro/sheets-sparkline-ui',
   '@univerjs/sheets-table',
   '@univerjs/sheets-table-ui',
+  '@univerjs/sheets-thread-comment',
   '@univerjs/sheets-thread-comment-ui',
   '@univerjs/thread-comment-ui',
   '@univerjs-pro/slides',
@@ -117,24 +123,24 @@ const PACKAGES = [
 
 function localeModule(locale) {
   const imports = PACKAGES.map(
-    (packageName, index) => `import locale${index} from "${packageName}/locale/${locale}";`
+    (packageName, index) => `import locale${index} from '${packageName}/locale/${locale}'`
   ).join('\n')
   const entries = PACKAGES.map((_, index) => `  locale${index}`).join(',\n')
-  const named = locale === 'en-US' ? '\nexport const CONTENT_EN_US = locale;' : ''
-  return `${imports}\nimport { mergeLocalePacks } from "../merge.js";\n\nconst locale = mergeLocalePacks([\n${entries}\n]);${named}\n\nexport default locale;\n`
+  const named = locale === 'en-US' ? '\nexport const CONTENT_EN_US = locale' : ''
+  return `${imports}\nimport { mergeLocalePacks } from '../merge.js'\n\nconst locale = mergeLocalePacks([\n${entries}\n])${named}\n\nexport default locale\n`
 }
 
 function loaderModule() {
-  const localeUnion = LOCALES.map((locale) => `  "${locale}"`).join(',\n')
+  const localeUnion = LOCALES.map((locale) => `  '${locale}'`).join(',\n')
   const loaders = LOCALES.map(
     (locale) =>
-      `  "${locale}": () => import("./${locale}.js").then(({ default: locale }) => locale)`
+      `  '${locale}': () => import('./${locale}.js').then(({ default: locale }) => locale)`
   ).join(',\n')
-  return `import type { ILanguagePack } from "@univerjs/core";\n\nexport const CONTENT_LOCALES = [\n${localeUnion}\n] as const;\n\nexport type ContentLocale = (typeof CONTENT_LOCALES)[number];\n\nconst loaders: Record<ContentLocale, () => Promise<ILanguagePack>> = {\n${loaders}\n};\n\nconst cache = new Map<ContentLocale, Promise<ILanguagePack>>();\n\nexport function loadContentLocale(locale: ContentLocale): Promise<ILanguagePack> {\n  const cached = cache.get(locale);\n  if (cached !== undefined) {\n    return cached;\n  }\n  const pending = loaders[locale]().catch((error: unknown) => {\n    cache.delete(locale);\n    throw error;\n  });\n  cache.set(locale, pending);\n  return pending;\n}\n`
+  return `import type { ILanguagePack } from '@univerjs/core'\n\nexport const CONTENT_LOCALES = [\n${localeUnion}\n] as const\n\nexport type ContentLocale = (typeof CONTENT_LOCALES)[number]\n\nconst loaders: Record<ContentLocale, () => Promise<ILanguagePack>> = {\n${loaders}\n}\n\nconst cache = new Map<ContentLocale, Promise<ILanguagePack>>()\n\nexport function loadContentLocale(locale: ContentLocale): Promise<ILanguagePack> {\n  const cached = cache.get(locale)\n  if (cached !== undefined) {\n    return cached\n  }\n  const pending = loaders[locale]().catch((error: unknown) => {\n    cache.delete(locale)\n    throw error\n  })\n  cache.set(locale, pending)\n  return pending\n}\n`
 }
 
 function viewerLocaleModule(locale) {
-  return `import basesHistoryUI from "@univerjs-pro/bases-history-ui/locale/${locale}";\nimport boardsHistoryUI from "@univerjs-pro/boards-history-ui/locale/${locale}";\nimport collaborationClient from "@univerjs-pro/collaboration-client/locale/${locale}";\nimport collaborationClientUI from "@univerjs-pro/collaboration-client-ui/locale/${locale}";\nimport docsHistoryUI from "@univerjs-pro/docs-history-ui/locale/${locale}";\nimport editHistoryUI from "@univerjs-pro/edit-history-ui/locale/${locale}";\nimport sheetsHistoryUI from "@univerjs-pro/sheets-history-ui/locale/${locale}";\nimport slidesHistoryUI from "@univerjs-pro/slides-history-ui/locale/${locale}";\nimport { loadContentLocale, mergeLocalePacks } from "@univer/render-preset";\nimport type { ILanguagePack } from "@univerjs/core";\n\nexport default async function loadLocale(): Promise<ILanguagePack> {\n  const content = await loadContentLocale("${locale}");\n  return mergeLocalePacks([\n    content,\n    collaborationClient,\n    collaborationClientUI,\n    editHistoryUI,\n    sheetsHistoryUI,\n    docsHistoryUI,\n    slidesHistoryUI,\n    basesHistoryUI,\n    boardsHistoryUI\n  ]);\n}\n`
+  return `import basesHistoryUI from '@univerjs-pro/bases-history-ui/locale/${locale}'\nimport boardsHistoryUI from '@univerjs-pro/boards-history-ui/locale/${locale}'\nimport collaborationClient from '@univerjs-pro/collaboration-client/locale/${locale}'\nimport collaborationClientUI from '@univerjs-pro/collaboration-client-ui/locale/${locale}'\nimport docsHistoryUI from '@univerjs-pro/docs-history-ui/locale/${locale}'\nimport editHistoryUI from '@univerjs-pro/edit-history-ui/locale/${locale}'\nimport sheetsHistoryUI from '@univerjs-pro/sheets-history-ui/locale/${locale}'\nimport slidesHistoryUI from '@univerjs-pro/slides-history-ui/locale/${locale}'\nimport { loadContentLocale, mergeLocalePacks } from '@univer/render-preset'\nimport type { ILanguagePack } from '@univerjs/core'\n\nexport default async function loadLocale(): Promise<ILanguagePack> {\n  const content = await loadContentLocale('${locale}')\n  return mergeLocalePacks([\n    content,\n    collaborationClient,\n    collaborationClientUI,\n    editHistoryUI,\n    sheetsHistoryUI,\n    docsHistoryUI,\n    slidesHistoryUI,\n    basesHistoryUI,\n    boardsHistoryUI\n  ])\n}\n`
 }
 
 function viewerLoaderModule() {

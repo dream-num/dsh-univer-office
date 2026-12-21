@@ -264,6 +264,7 @@
     "@univerjs/drawing-ui": "1.7.0-alpha.2",
     "@univerjs/engine-formula": "1.7.0-alpha.2",
     "@univerjs/engine-render": "1.7.0-alpha.2",
+    "@univerjs/find-replace": "1.7.0-alpha.2",
     "@univerjs/icons": "1.46.0",
     "@univerjs/network": "1.7.0-alpha.2",
     "@univerjs/protocol": "1.7.0-alpha.2",
