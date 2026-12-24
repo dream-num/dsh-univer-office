@@ -296,7 +296,7 @@
     "@univerjs/sheets-ui": "1.7.0",
     "@univerjs/thread-comment-ui": "1.7.0",
     "@univerjs/ui": "1.7.0",
-    "@univerkit/unit-comparison-viewer": "1.0.0-rc.3",
+    "@univerkit/unit-comparison-viewer": "1.0.0-rc.4",
     "@vitejs/plugin-react": "6.1.0",
     "busboy": "^1.6.0",
     "class-variance-authority": "^0.7.1",

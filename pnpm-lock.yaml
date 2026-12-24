@@ -586,8 +586,8 @@ importers:
         specifier: 1.7.0
         version: 1.7.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rxjs@7.8.2)
       '@univerkit/unit-comparison-viewer':
-        specifier: 1.0.0-rc.3
-        version: 1.0.0-rc.3(38c3ad7316e89ae2e69f87183190f5f9)
+        specifier: 1.0.0-rc.4
+        version: 1.0.0-rc.4(38c3ad7316e89ae2e69f87183190f5f9)
       '@vitejs/plugin-react':
         specifier: 6.1.0
         version: 6.1.0(vite@8.2.2(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -3811,28 +3811,28 @@ packages:
       react-dom: ^16.9.0 || ^17.0.0 || ^18.0.0 || ^19.0.0 || ^19.0.0-rc
       rxjs: '>=7.0.0'
 
-  '@univerkit/unit-comparison-viewer@1.0.0-rc.3':
-    resolution: {integrity: sha512-h2UkyoBnmoXK+hbX3+11dUjceWEtZiFYbkziD1my0kMO6ma7gTfTGF4iE3KLRZhiBj5UFQPSgt0vK/nr4vKipQ==}
+  '@univerkit/unit-comparison-viewer@1.0.0-rc.4':
+    resolution: {integrity: sha512-dvOJGrAXQ05Zjgmde0l3N5ApG//QNdZWsaqHdMU1k60Bf6CnLBqzFGUNXbA7MmFGPXBupExZA4XPnRTMks1Rmw==}
     peerDependencies:
-      '@univerjs-pro/bases': ^1.6.0
-      '@univerjs-pro/boards': ^1.6.0
-      '@univerjs-pro/boards-ui': ^1.6.0
-      '@univerjs-pro/edit-history-ui': ^1.6.0
-      '@univerjs-pro/slides': ^1.6.0
-      '@univerjs-pro/slides-ui': ^1.6.0
-      '@univerjs/core': ^1.6.0
-      '@univerjs/docs-ui': ^1.6.0
-      '@univerjs/drawing': ^1.6.0
-      '@univerjs/engine-formula': ^1.6.0
-      '@univerjs/engine-render': ^1.6.0
-      '@univerjs/sheets': ^1.6.0
-      '@univerjs/sheets-conditional-formatting': ^1.6.0
-      '@univerjs/sheets-filter': ^1.6.0
-      '@univerjs/sheets-formula': ^1.6.0
-      '@univerjs/sheets-numfmt': ^1.6.0
-      '@univerjs/sheets-table': ^1.6.0
-      '@univerjs/sheets-ui': ^1.6.0
-      '@univerjs/ui': ^1.6.0
+      '@univerjs-pro/bases': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs-pro/boards': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs-pro/boards-ui': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs-pro/edit-history-ui': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs-pro/slides': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs-pro/slides-ui': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs/core': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs/docs-ui': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs/drawing': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs/engine-formula': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs/engine-render': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs/sheets': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs/sheets-conditional-formatting': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs/sheets-filter': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs/sheets-formula': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs/sheets-numfmt': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs/sheets-table': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs/sheets-ui': ^1.6.0 || ^1.7.0-alpha.0
+      '@univerjs/ui': ^1.6.0 || ^1.7.0-alpha.0
       react: '>=18 <20'
       react-dom: '>=18 <20'
       tailwindcss: '>=4'
@@ -9853,7 +9853,7 @@ snapshots:
       - '@types/react'
       - '@types/react-dom'
 
-  '@univerkit/unit-comparison-viewer@1.0.0-rc.3(38c3ad7316e89ae2e69f87183190f5f9)':
+  '@univerkit/unit-comparison-viewer@1.0.0-rc.4(38c3ad7316e89ae2e69f87183190f5f9)':
     dependencies:
       '@univerjs-pro/bases': 1.7.0(react@19.3.1)
       '@univerjs-pro/boards': 1.7.0(react@19.3.1)(rxjs@7.8.2)
