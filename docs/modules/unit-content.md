@@ -35,7 +35,7 @@ Unit Content Adapter 通过 [UnitContentRuntimePool](../../src/host/adapters/uni
 
 | 格式 | 关键行为 |
 | --- | --- |
-| Sheet（`.xls` / `.xlsx` / `.xlsm`） | 导入时 `.xlsx`/`.xlsm` 强制计算公式（`FormulaCalculationMode.FORCED`）；导出时强制重算公式（`FormulaCalculationMode.FORCED`） |
+| Sheet（`.xls` / `.xlsx` / `.xlsm`） | 导入导出公式重算由 Exchange SDK 内部自动管理 |
 | Doc（`.doc` / `.docx`） | 导入默认采用 `traditional` 模式以保留页面几何，可通过 `docType: 'modern'` 切换为无分页布局 |
 | Slide（`.ppt` / `.pptx` / `.pptm` / `.ppsx` / `.ppsm` / `.potx`） | 导入通过 `files.store` 将图片与内嵌 OLE 附件直接落盘为 Worktree Asset |
 | 分隔文本（`.csv` / `.tsv`） | 单文件对应单张工作表或 Base 数据表；仅有一张表时自动选中，多表时必须显式传入 `worksheetId` 或 `tableId`，解析失败会在写盘前中止 |

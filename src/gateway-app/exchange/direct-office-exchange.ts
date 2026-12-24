@@ -6,7 +6,6 @@ import {
   ExchangeError,
   ExchangeErrorCode,
   ExchangeFormat,
-  FormulaCalculationMode,
   exportSnapshotToBuffer,
   importBufferToSnapshot,
   type ExportOptions,
@@ -372,12 +371,6 @@ function buildImportOptions(input: {
           : DocxCompatibilityMode.TRADITIONAL
     } as ImportOptions & { readonly fileName: string; readonly unitId: string }
   }
-  if (input.unitType === UniverInstanceType.UNIVER_SHEET && format === ExchangeFormat.XLSX) {
-    return {
-      ...base,
-      formulaCalculation: FormulaCalculationMode.FORCED
-    } as ImportOptions & { readonly fileName: string; readonly unitId: string }
-  }
   if (format === ExchangeFormat.CSV || format === ExchangeFormat.TSV) {
     return { ...base, csv: {} } as ImportOptions & {
       readonly fileName: string
@@ -451,17 +444,13 @@ async function buildExportOptions(input: {
 }): Promise<ExportOptions> {
   switch (input.unitType) {
     case UniverInstanceType.UNIVER_SHEET: {
-      // Recalculate formulas on export so dynamic array metadata/spills and uncached formulas
-      // are written completely, and stay aligned with upstream collaboration snapshot contracts.
-      const formulaCalculation = FormulaCalculationMode.FORCED
       if (input.format === ExchangeFormat.XLSX) {
-        return { type: input.unitType, format: input.format, formulaCalculation }
+        return { type: input.unitType, format: input.format }
       }
       const order = input.materialized.snapshot.workbook?.sheetOrder ?? []
       return {
         type: input.unitType,
         format: input.format,
-        formulaCalculation,
         csv: { worksheetId: selectCsvTarget(order, input.worksheetId, 'worksheetId') }
       }
     }

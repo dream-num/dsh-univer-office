@@ -18,7 +18,7 @@ minimumReleaseAgeExclude:
   - '@univerjs/*'
   - '@univerjs-pro/*'
   - '@univer-cli/*'
-  - '@univerkit/unit-comparison-viewer@1.0.0-rc.3'
+  - '@univerkit/unit-comparison-viewer@1.0.0-rc.4'
   - '@amamo/*'
   - '@deepseek-ai/*'
   - '@ooxml-inspector/drawingml@0.3.0'
