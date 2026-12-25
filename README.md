@@ -106,7 +106,7 @@ Every content type supports isolated draft editing, side-by-side semantic compar
 
 ### 1. Install the plugin
 
-Requires DeepSeek Harness `0.3.0-rc.1+` (`0.3.x`, per `peerDependencies` in [package.json](package.json)) and Node.js `^24.22.3 || >=26.13.1`.
+Requires DeepSeek Harness `^0.3.0-rc.1 || ^0.4.0-alpha.1` (see `peerDependencies` in [package.json](package.json)) and Node.js `^24.22.3 || >=26.13.1`.
 
 If DSH is running, first press **Ctrl+C** in the terminal that started it. You can run the installation command while DSH is running, but the current DSH process will not load the new plugin automatically.
 
