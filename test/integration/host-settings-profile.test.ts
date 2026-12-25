@@ -103,13 +103,23 @@ describe.skipIf(runtime === undefined)('Host settings in a real DSH Profile', ()
     }
   })
 
-  it('rejects the retired DSH releases at the bundle compatibility gate', async () => {
+  it('accepts the supported 0.3 range and exact 0.4.0-alpha.1 at the bundle gate (#226)', async () => {
     const req = createRequire(join(runtime!, 'package.json'))
     const { evaluatePluginCompatibility } = await import(
       pathToFileURL(req.resolve('@deepseek-ai/dsh-app-boot')).href
     )
     const manifest = JSON.parse(await readFile(join(REPO_ROOT, 'package.json'), 'utf8'))
-    for (const version of ['0.1.5-rc.3', '0.1.5', '0.1.7-rc.1', '0.1.7']) {
+    for (const version of ['0.3.0-rc.1', '0.3.0', '0.3.1', '0.4.0-alpha.1']) {
+      expect(evaluatePluginCompatibility(manifest, {}, version)).toBeUndefined()
+    }
+    for (const version of [
+      '0.1.5-rc.3',
+      '0.1.5',
+      '0.1.7-rc.1',
+      '0.1.7',
+      '0.4.0-alpha.2',
+      '0.4.0'
+    ]) {
       expect(evaluatePluginCompatibility(manifest, {}, version)).toMatchObject({
         runtimeVersion: version,
         exempted: false

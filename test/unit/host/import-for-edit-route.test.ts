@@ -1,4 +1,4 @@
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SessionStore } from '@deepseek-ai/dsh-session'
@@ -45,7 +45,7 @@ describe('nextUniverSibling', () => {
 describe('importForEditRoute', () => {
   it('imports the previewed file into a new draft copy without overwriting existing files', async () => {
     const calls: Array<[string, unknown]> = []
-    const target = join(workspace, '月度报告-univer-2.univer')
+    const target = join(await realpath(workspace), '月度报告-univer-2.univer')
     const service = {
       async newFile(request: unknown) {
         calls.push(['newFile', request])
@@ -84,7 +84,7 @@ describe('importForEditRoute', () => {
     })
     expect(calls[2]![1]).toMatchObject({
       file: target,
-      source,
+      source: await realpath(source),
       worktreeId: 'wt-edit',
       name: '月度报告'
     })
@@ -130,7 +130,7 @@ describe('importForEditRoute', () => {
   })
 
   it('surfaces a Gateway import failure', async () => {
-    const target = join(workspace, '月度报告-univer-2.univer')
+    const target = join(await realpath(workspace), '月度报告-univer-2.univer')
     const service = {
       async newFile() {
         await writeFile(target, '')
