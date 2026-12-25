@@ -106,7 +106,7 @@ Agent 可以根据主题、受众、页数、内容结构和视觉要求生成�
 
 ### 1. 安装插件
 
-要求 DeepSeek Harness `^0.3.0-rc.1` 范围内的版本或指定版本 `0.4.0-alpha.1`（详见 [package.json](package.json) 的 `peerDependencies`），以及 Node.js `^24.22.3 || >=26.13.1`。
+要求 DeepSeek Harness 版本满足 `^0.3.0-rc.1 || ^0.4.0-alpha.1`（详见 [package.json](package.json) 的 `peerDependencies`），以及 Node.js `^24.22.3 || >=26.13.1`。
 
 如果 DSH 正在运行，先在启动它的终端按 **Ctrl+C** 停止进程。运行中可以执行安装命令，但当前 DSH 进程不会自动加载新插件。
 
