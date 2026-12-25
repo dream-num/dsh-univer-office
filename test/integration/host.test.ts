@@ -3,7 +3,7 @@
 import { createServer, type Server } from 'node:http'
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { LlmAdapter, ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -215,6 +215,23 @@ describe('browser routes and tools', () => {
       async worktreeAction(request: Record<string, unknown>) {
         calls.push(['worktreeAction', request])
         return { ok: true, action: request.action, worktreeId: request.worktreeId, state }
+      },
+      async newFile(request: Record<string, unknown>) {
+        calls.push(['newFile', request])
+        return { ok: true, operation: 'new', file: request.file, result: { created: true } }
+      },
+      async worktree(request: Record<string, unknown>) {
+        calls.push(['worktree', request])
+        return {
+          ok: true,
+          operation: 'worktree',
+          file: request.file,
+          result: { action: request.action, worktreeId: 'wt-import' }
+        }
+      },
+      async importUnitContent(request: Record<string, unknown>) {
+        calls.push(['importUnitContent', request])
+        return { ok: true, operation: 'import', file: request.file, result: { unitId: 'u-import' } }
       }
     }
     const sessions = {
@@ -320,6 +337,50 @@ describe('browser routes and tools', () => {
       })
       expect(response).toMatchObject({ status: 200, body: { ok: true } })
       expect(calls.at(-1)?.[1]?.worktreeId).toBe(WORKTREE)
+    })
+
+    it('imports a previewed Office file into a new sibling .univer draft copy', async () => {
+      const office = join(workspace, 'preview-report.docx')
+      await writeFile(office, 'docx-bytes')
+      const copy = join(dirname(await realpath(office)), 'preview-report.univer')
+      const response = await json('/univer-api/import-for-edit', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId: SESSION, source: office })
+      })
+      expect(response).toEqual({
+        status: 200,
+        body: { ok: true, file: copy, worktreeId: 'wt-import' }
+      })
+      expect(calls.slice(-3).map(([name]) => name)).toEqual([
+        'newFile',
+        'worktree',
+        'importUnitContent'
+      ])
+      expect(calls.at(-3)?.[1]).toMatchObject({ file: copy })
+      expect(calls.at(-2)?.[1]).toMatchObject({
+        action: 'create',
+        file: copy,
+        name: 'Imported from preview-report.docx'
+      })
+      expect(calls.at(-1)?.[1]).toMatchObject({
+        file: copy,
+        source: await realpath(office),
+        worktreeId: 'wt-import',
+        name: 'preview-report'
+      })
+    })
+
+    it('rejects a preview source format Univer cannot import', async () => {
+      const text = join(workspace, 'preview-notes.txt')
+      await writeFile(text, 'plain text')
+      expect(
+        await json('/univer-api/import-for-edit', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ sessionId: SESSION, source: text })
+        })
+      ).toMatchObject({ status: 400, body: { code: 'INVALID_REQUEST' } })
     })
 
     it('rejects missing, unscoped, and outside-workspace files', async () => {

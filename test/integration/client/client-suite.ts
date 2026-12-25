@@ -223,7 +223,8 @@ export function defineClientSuite(): void {
             key !== 'conversation.input.dock' &&
             key !== 'conversation.chat.turnTail' &&
             key !== 'plugins.bundle.config' &&
-            key !== 'sidebar.right.pane.tab'
+            key !== 'sidebar.right.pane.tab' &&
+            key !== 'sidebar.right.tab.document.actions'
           )
             throw new Error(`unexpected slots.inject("${key}")`)
           return callback()

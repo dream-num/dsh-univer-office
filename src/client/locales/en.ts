@@ -62,5 +62,15 @@ export const en = {
   'settings.discard': 'Discard changes',
   'settings.save': 'Save',
   'settings.saving': 'Saving…',
-  'settings.saveFailed': 'Could not save. Try again.'
+  'settings.saveFailed': 'Could not save. Try again.',
+  'officeEdit.label': 'Edit in Univer',
+  'officeEdit.hint':
+    'Import this file as a new .univer copy beside it and open that draft in Univer. The original and any existing files are left untouched.',
+  'officeEdit.importing': 'Importing…',
+  'officeEdit.opened': 'Univer copy opened',
+  'officeEdit.retry': 'Retry import',
+  'officeEdit.denied': 'This session cannot write here',
+  'officeEdit.noSession': 'This session is unavailable',
+  'officeEdit.unsupported': 'This file format cannot be imported',
+  'officeEdit.failed': 'Import failed — try again'
 } satisfies Record<UniverLocaleKey, string>

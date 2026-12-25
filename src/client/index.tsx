@@ -9,6 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { UNIVER_CONFIG_ENTRY_ID, type UniverSettings } from '../shared/settings.ts'
 import { betterSidebarOf } from './better-sidebar.ts'
 import { PreviewCard } from './components/preview-card.tsx'
+import { OfficeEditAction } from './components/office-edit-action.tsx'
 import { UniverSettingsCard } from './components/settings-card.tsx'
 import { UNIVER_FILE_VIEWER_ID, UniverFileViewer } from './components/univer-file-viewer.tsx'
 import {
@@ -92,6 +93,7 @@ export function apply(ctx: ClientContext): void {
   // native right-Sidebar tab type, so the file tree entry works either way.
   ctx.inject(['sidebarRightTabs'], (nativeCtx: ClientContext) => {
     nativeCtx.effect(() => registerUniverSidebarTab(nativeCtx), 'univer: sidebar tab type')
+    nativeCtx.effect(() => registerOfficeEditAction(nativeCtx), 'univer: office edit action')
   })
   ctx.inject(['betterSidebar'], (sidebarCtx: ClientContext) => {
     sidebarCtx.effect(() => registerUniverFileViewer(sidebarCtx), 'univer: univer file viewer')
@@ -111,6 +113,25 @@ export function apply(ctx: ClientContext): void {
       )
     )
   })
+}
+
+/**
+ * Offer an edit handoff in DSH's built-in read-only Office preview header.
+ * Only mounted when the native right Sidebar (and therefore the `.univer` tab
+ * type above) exists, so the action always has somewhere to open its result.
+ */
+function registerOfficeEditAction(ctx: ClientContext): () => void {
+  return untypedSlots(ctx).inject('sidebar.right.tab.document.actions', () =>
+    untypedSlots(ctx).register(
+      {
+        name: 'sidebar.right.tab.document.actions',
+        id: 'dsh-univer-office-edit',
+        locale: UNIVER_LOCALE_NAMESPACE,
+        inject: () => ({ ctx })
+      },
+      OfficeEditAction
+    )
+  )
 }
 
 /**

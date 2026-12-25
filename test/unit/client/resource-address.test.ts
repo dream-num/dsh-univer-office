@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { fileAddressBasename, parseFileAddress } from '../../../src/client/resource-address.ts'
+import {
+  fileAddressBasename,
+  parseFileAddress,
+  sessionFileAddress
+} from '../../../src/client/resource-address.ts'
 
 describe('parseFileAddress', () => {
   it.each([
@@ -49,5 +53,22 @@ describe('fileAddressBasename', () => {
 
   it('falls back to the last segment of an unparsed string', () => {
     expect(fileAddressBasename('sidebar://guide')).toBe('guide')
+  })
+})
+
+describe('sessionFileAddress', () => {
+  it.each([
+    [
+      's1',
+      'C:\\Users\\me\\月报\\预算 2026.univer',
+      { scope: 'session', sessionId: 's1', path: 'C:/Users/me/月报/预算 2026.univer' }
+    ],
+    [
+      's 1',
+      '/tmp/a#b/c?.univer',
+      { scope: 'session', sessionId: 's 1', path: '/tmp/a#b/c?.univer' }
+    ]
+  ])('round-trips %s + %s through the DSH file-address grammar', (sessionId, path, parsed) => {
+    expect(parseFileAddress(sessionFileAddress(sessionId, path))).toEqual(parsed)
   })
 })

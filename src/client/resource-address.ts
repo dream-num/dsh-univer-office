@@ -19,6 +19,20 @@
 /** The scheme and type every file address opens with. */
 export const FILE_ADDRESS_PREFIX = 'dsh-resource://file/'
 
+/**
+ * Build the session-scoped file address DSH's right Sidebar opens. Every path
+ * segment is component-encoded and a Windows drive colon stays literal, which
+ * mirrors the addresses `parseFileAddress` above reads back.
+ */
+export function sessionFileAddress(sessionId: string, path: string): string {
+  const encoded = path
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((segment) => encodeURIComponent(segment).replace(/%3A/gi, ':'))
+    .join('/')
+  return `${FILE_ADDRESS_PREFIX}session/${encodeURIComponent(sessionId)}/${encoded}`
+}
+
 /** A parsed file address, in one of the two scopes DSH spells. */
 export type FileAddress =
   | {

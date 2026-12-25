@@ -58,7 +58,17 @@ export const zh = {
   'settings.discard': '放弃修改',
   'settings.save': '保存',
   'settings.saving': '保存中…',
-  'settings.saveFailed': '保存失败，请重试。'
+  'settings.saveFailed': '保存失败，请重试。',
+  'officeEdit.label': '在 Univer 中编辑',
+  'officeEdit.hint':
+    '将当前文件导入为同目录下的新 .univer 副本，并在 Univer 草稿中打开；不修改原文件，也不覆盖已有文件。',
+  'officeEdit.importing': '正在导入…',
+  'officeEdit.opened': '已打开 Univer 副本',
+  'officeEdit.retry': '重试导入',
+  'officeEdit.denied': '当前会话没有写入权限',
+  'officeEdit.noSession': '当前会话不可用',
+  'officeEdit.unsupported': '此文件格式无法导入 Univer',
+  'officeEdit.failed': '导入失败，请重试'
 } as const
 
 /** Translation keys owned by the Univer browser surfaces. */

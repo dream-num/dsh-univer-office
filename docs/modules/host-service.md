@@ -66,6 +66,9 @@ Provider 维护两个短期 `StateCache`：
 | `POST /univer-api/gateway/start` | DSH 连接鉴权 | 按需启动插件持有的 Gateway |
 | `GET /univer-api/state?file=...&sessionId=...` | DSH 连接鉴权 + 会话读权限 | 返回 `FileState`，并在路由层为投影 Viewer URL 追加 `&sessionId=<sid>` |
 | `POST /univer-api/worktree-action` | DSH 连接鉴权 + 会话写权限 | 按请求体中的 `sessionId` 执行用户发起的 `ready`、`reopen`、`discard` 或 `merge` |
+| `POST /univer-api/import-for-edit` | DSH 连接鉴权 + 会话读/写权限 | 将 DSH 自带预览中的受支持 Office 或分隔文本文件导入为同目录下的新 `.univer` 副本，并在独立草稿 worktree 中返回 `{ ok, file, worktreeId }`；不覆盖已有文件，也不修改原文件 |
+
+`import-for-edit` 的请求体是 `{ sessionId, source }`：`source` 来自 DSH 自带文档预览标题栏提供的 Host 绝对路径。路由先用 `resolveReadableFile` 确认当前会话可读该源文件，再以 `resolveNewUniverPath` 授权同目录的新 `.univer` 目标；目标名依次尝试 `<stem>.univer`、`<stem>-univer.univer`、`<stem>-univer-<n>.univer`，已存在的文件一律跳过。随后依次调用 `newFile`、`worktree`（`create`）与 `importUnitContent`，Unit 名称取源文件名去掉扩展名，草稿 worktree 命名为 `Imported from <源文件名>`。草稿创建或导入失败时，路由删除刚创建的空 `.univer` 文件（不影响任何已有文件与原文件），再原样返回领域错误。导入的 Unit 只存在于新副本的草稿 worktree 中，合并、丢弃或导出仍通过正常审阅流程完成。
 
 Router 负责校验 HTTP method、请求体大小、JSON 语法与必填字段，错误映射为稳定 JSON `{ ok: false, code, message }`，不向浏览器暴露堆栈、内部绝对路径或原始子进程输出：
 

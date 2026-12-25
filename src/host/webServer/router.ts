@@ -9,6 +9,7 @@ import {
   type ConnectionTrust
 } from './connection-trust.ts'
 import { gatewayStartRoute } from './routes/gateway.ts'
+import { importForEditRoute } from './routes/import-for-edit.ts'
 import { stateRoute } from './routes/state.ts'
 import { statusRoute } from './routes/status.ts'
 import { worktreeActionRoute } from './routes/worktree-action.ts'
@@ -65,6 +66,14 @@ export function createUniverRouter(
           response,
           200,
           await worktreeActionRoute(service, sessions, await readJsonBody(request), sandbox)
+        )
+        return
+      }
+      if (request.method === 'POST' && url.pathname === '/univer-api/import-for-edit') {
+        sendJson(
+          response,
+          200,
+          await importForEditRoute(service, sessions, await readJsonBody(request), sandbox)
         )
         return
       }
