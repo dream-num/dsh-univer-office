@@ -32,11 +32,7 @@ const packageRoot = join(dirname(script), '..')
 const sdkPrefixes = ['@univerjs/', '@univerjs-pro/', '@univer-cli/']
 
 // Versioned on their own release cadence, never re-pinned to the SDK baseline.
-const selfVersioned = new Set([
-  '@univerjs/icons',
-  '@univerjs-pro/cli-assets',
-  '@univerjs-pro/doc-typst-native-binding'
-])
+const selfVersioned = new Set(['@univerjs/icons', '@univerjs-pro/cli-assets'])
 
 // Pulled in — and versioned — exclusively by their SDK wrappers.
 const transitiveBindings = new Set([
