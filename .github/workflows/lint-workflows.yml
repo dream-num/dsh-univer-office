@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/**"
       - "**/*npmrc*"
+      - "**/package.json"
   workflow_dispatch:
 
 permissions:
