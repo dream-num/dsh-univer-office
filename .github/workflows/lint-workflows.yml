@@ -5,6 +5,8 @@ on:
     paths:
       - ".github/workflows/**"
       - "**/*npmrc*"
+      - "**/Dockerfile*"
+      - "**/*.dockerfile"
       - "**/package.json"
   workflow_dispatch:
 
