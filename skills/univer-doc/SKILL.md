@@ -148,5 +148,3 @@ After each mutation:
 3. Call `univer_screenshot` with the Doc `unitId`, selected worktree or trunk, and an explicit workspace `output` directory. Inspect every returned page PNG for wrapping, physical pagination, image placement, and layout failures. Logical inspection alone cannot prove these facts.
 4. If `.docx` delivery is requested, call `univer_export` only after structural readback succeeds.
 5. Follow the `univer` ready/status handoff workflow.
-
-`compile-typst` is not available in this plugin. Do not reproduce it with unrelated converters.

@@ -114,7 +114,7 @@ Read only task assets inside the session workspace. Do not print or return the d
 
 ## Unsupported CLI-only capabilities
 
-Do not invent equivalents for CLI maintenance, daemon/configuration, `compile-typst`, optimization, or shell command help. Use the bundled DSH tools for resources and screenshots; if the task requires another missing capability, report that exact gap.
+Do not invent equivalents for CLI maintenance, daemon/configuration, optimization, or shell command help. Use the bundled DSH tools for resources and screenshots; if the task requires another missing capability, report that exact gap.
 
 ## Failure recovery
 
