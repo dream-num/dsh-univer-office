@@ -224,7 +224,7 @@ DSH 会自动选择这些工具，日常使用不需要手动调用。它们在�
 | `activationSkills` | 全部内置技能 | 成功加载其中任一技能后，从下一步起披露全部 `univer_*` 工具。空数组表示无条件披露；`skills: false` 也隐含此行为 |
 | `telemetry` | `true` | 发送匿名产品遥测 |
 
-Viewer 页面、HTTP API 与 WebSocket 协作流量直接挂载在 DSH WebServer 同源入口上（`/univer-viewer/...` 与 `/uf/...`），Gateway 始终只监听 loopback，不对外暴露，因此远程部署沿用现有 DSH 入口即可，无需额外反向代理配置。每个浏览器请求均需通过 DSH 浏览器鉴权；Viewer 文档打开与 `/univer-api` 请求还会校验指定会话的文件权限，后续 `/uf` API 与 WebSocket 请求仅依赖 DSH 浏览器鉴权，因此已通过鉴权的浏览器可以访问 Host 进程有权访问的任意 `.univer` 文件。路由与信任边界细节见[Viewer 同源部署](docs/operations/viewer-same-origin.md)。
+Viewer 页面、HTTP API 与 WebSocket 协作流量直接挂载在 DSH WebServer 同源入口上（`/univer-viewer/...` 与 `/uf/...`），Gateway 始终只监听 loopback，不对外暴露，如果反向代理会剥离 `/proxy/3080/` 等前缀，请从带末尾斜杠的目录地址打开 DSH。查看器、静态资源、HTTP 请求和 WebSocket 都会保留该前缀。每个浏览器请求均需通过 DSH 浏览器鉴权；Viewer 文档打开与 `/univer-api` 请求还会校验指定会话的文件权限，后续 `/uf` API 与 WebSocket 请求仅依赖 DSH 浏览器鉴权，因此已通过鉴权的浏览器可以访问 Host 进程有权访问的任意 `.univer` 文件。路由与信任边界细节见[Viewer 同源部署](docs/operations/viewer-same-origin.md)。
 
 ## 遥测
 

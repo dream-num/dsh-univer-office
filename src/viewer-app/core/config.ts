@@ -101,13 +101,22 @@ export function writeLocation(loc: WriteLocationOptions): void {
   history.replaceState(null, '', `${location.pathname}?${p.toString()}`)
 }
 
-/**
- * True when this document is served by the DSH same-origin proxy (`/univer-viewer/...`) rather
- * than directly by the Gateway; only then do WebSocket endpoints need the exact-path tunnel.
- */
-export function isProxyServedViewer(): boolean {
+/** Public path before the Viewer mount. The direct Gateway has no such mount. */
+function proxyPrefix(): string | undefined {
   const pathname = location.pathname
-  return pathname === VIEWER_BASE || pathname.startsWith(`${VIEWER_BASE}/`)
+  const index = pathname.lastIndexOf(VIEWER_BASE)
+  const next = pathname[index + VIEWER_BASE.length]
+  if (index < 0 || (next !== undefined && next !== '/')) return undefined
+  return pathname.slice(0, index)
+}
+
+/** Base for file-scoped HTTP requests, without a trailing slash. */
+export function gatewayBase(): string {
+  return location.origin + (proxyPrefix() ?? '')
+}
+
+export function isProxyServedViewer(): boolean {
+  return proxyPrefix() !== undefined
 }
 
 /**
@@ -116,11 +125,17 @@ export function isProxyServedViewer(): boolean {
  * are file-scoped and dynamic. Desktop uses the Host's explicit loopback transport address.
  */
 export function resolveWebSocketUrl(url: string): string {
-  if (!isProxyServedViewer()) return url
+  const prefix = proxyPrefix()
+  if (prefix === undefined) return url
   const target = new URL(url, location.origin)
   // Endpoint input chooses only the Gateway path, never the network authority.
   const tunnel = new URL(VIEWER_WS_TUNNEL, viewerStreamBaseUrl())
-  tunnel.searchParams.set('target', `${target.pathname}${target.search}`)
+  tunnel.pathname = prefix + VIEWER_WS_TUNNEL
+  // Collaboration URLs include the public prefix. Lifecycle paths already start with /uf/.
+  const path = target.pathname.startsWith(`${prefix}/uf/`)
+    ? target.pathname.slice(prefix.length)
+    : target.pathname
+  tunnel.searchParams.set('target', path + target.search)
   tunnel.protocol = tunnel.protocol === 'https:' ? 'wss:' : 'ws:'
   return tunnel.toString()
 }

@@ -20,6 +20,7 @@ let originalFetch: typeof fetch
 beforeAll(() => {
   originalWindow = (globalThis as Record<string, unknown>).window
   originalFetch = globalThis.fetch
+  vi.stubGlobal('document', { baseURI: ORIGIN + '/' })
   ;(globalThis as Record<string, unknown>).window = { location: { origin: ORIGIN } }
 })
 
@@ -29,6 +30,7 @@ afterEach(() => {
 })
 
 afterAll(() => {
+  vi.unstubAllGlobals()
   ;(globalThis as Record<string, unknown>).window = originalWindow
 })
 

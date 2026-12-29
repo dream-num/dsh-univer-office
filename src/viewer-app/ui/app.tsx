@@ -25,6 +25,7 @@ import {
 } from '../appearance'
 import type { AppConfig, AppContentScope, AppMode, WriteLocationOptions } from '../core/config'
 import {
+  gatewayBase,
   gatewayFileEndpointFromKey,
   resolveWebSocketUrl,
   ufPrefix,
@@ -424,7 +425,7 @@ export class App {
   ): App {
     return new App(
       root,
-      location.origin,
+      gatewayBase(),
       `/uf/${gatewayFileKey}`,
       initWorktreeId,
       initUnitId,

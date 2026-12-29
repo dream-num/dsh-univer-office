@@ -296,10 +296,8 @@ if (target === 'all' || target === 'viewer') {
   await buildVite({
     configFile: false,
     root: viewerRoot,
-    // One base on every origin: the Gateway mounts the same prefix, and the DSH
-    // same-origin proxy forwards `/univer-viewer/*` verbatim (see
-    // docs/operations/viewer-same-origin.md).
-    base: '/univer-viewer/',
+    // Viewer assets follow the document even when DSH sits behind a path-stripping proxy.
+    base: './',
     build: {
       target: 'esnext',
       outDir: viewerOut,
