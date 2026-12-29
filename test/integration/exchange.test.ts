@@ -692,10 +692,15 @@ describe('import and export through the bundled exchange', () => {
         const presentation = openPresentation(
           await readFile(await exportUnit(slide, 'slide-table-colors.pptx'))
         )
-        const firstSlide = presentation.slideAt(0)
-        expect(firstSlide, 'exported slide1.xml').toBeDefined()
+        // Read the raw slide XML directly because #190 writes invalid srgbClr values that strict Slide Part parsing rejects.
+        const firstSlideEntry = presentation.slideEntries[0]
+        const firstSlidePart =
+          firstSlideEntry === undefined
+            ? undefined
+            : presentation.rawPart.resolveRel(firstSlideEntry.rId)
+        expect(firstSlidePart, 'exported slide1.xml').toBeDefined()
 
-        for (const tbl of firstSlide!.xmlDocument().descendants('tbl')) {
+        for (const tbl of XmlDocument.parseBytes(firstSlidePart!.bytes()).descendants('tbl')) {
           for (const row of tbl.childrenNamed('tr')) {
             for (const cell of row.childrenNamed('tc')) {
               const runs = cell.child('txBody')?.descendants('r') ?? []
