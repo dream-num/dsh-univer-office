@@ -20,11 +20,11 @@ Worker                → loopback Gateway
 | `/uf` | HTTP prefix | 校验 `/uf/<fileKey>` 格式后原样转发 Gateway 领域 API（snapshot、changeset、exchange、history、compare 等） |
 | `/univer-viewer/ws` | 精确路径 upgrade | WebSocket 隧道：`target` 指定 `/uf/...` 上游路径，其余 query 参数（如 comb 的 `sessionTicket`）逐字透传 |
 
-DSH WebServer 的 WebSocket upgrade 注册只支持精确路径，而 Gateway 的 WebSocket 路径包含动态 fileKey 和可选 worktree 段（`/uf/<key>[/worktrees/<id>]/universer-api/comb/connect` 与 `/uf/<key>[/worktrees/<id>]/events`）。因此在代理模式下，Viewer 将两类连接改写为 `/univer-viewer/ws?target=<path>` 隧道请求；HTTP `/uf/*` 保持原路径不变，`collaboration-client` 基于 `location.origin` 构造的请求可直接命中代理。
+DSH WebServer 的 WebSocket upgrade 注册只支持精确路径，而 Gateway 的 WebSocket 路径包含动态 fileKey 和可选 worktree 段（`/uf/<key>[/worktrees/<id>]/universer-api/comb/connect` 与 `/uf/<key>[/worktrees/<id>]/events`）。因此在代理模式下，Viewer 将两类连接改写为 `/univer-viewer/ws?target=<path>` 隧道请求；浏览器与 DSH 之间的 HTTP 与隧道 URL 都保留公开部署前缀，隧道的 `target` 仅携带 Gateway 的 `/uf/...` 路径和查询参数。
 
 ## 桌面端 WebSocket 地址
 
-普通浏览器使用页面 `location.origin` 拼装 `ws:` / `wss:` 隧道地址。在 DSH 桌面端的 `dsh-app:` 页面中，Viewer 启动时会先执行以下初始化流程：
+普通浏览器使用页面来源和部署前缀拼装 `ws:` / `wss:` 隧道地址。在 DSH 桌面端的 `dsh-app:` 页面中，Viewer 启动时会先执行以下初始化流程：
 
 1. 请求同源 `GET /univer-viewer/runtime-config`（`cache: 'no-store'`）。
 2. Host 从当前已接受连接的 `req.socket.localPort` 构造 `http://127.0.0.1:<port>`，不依赖写死端口或请求 `Host` 头；若端口不可用返回 `502`。
@@ -50,8 +50,8 @@ DSH WebServer 的 WebSocket upgrade 注册只支持精确路径，而 Gateway �
 
 ## 构建前缀与 URL 投影
 
-- **Viewer 静态资源**：Viewer 以 `base: '/univer-viewer/'` 构建；Gateway 同时在 `/univer-viewer` 与根路径 `/` 挂载同一份静态目录，因此代理层原样转发、不做路径改写，测试或排障仍可直接访问 Gateway 根路径。
-- **`FileState` URL 投影**：Provider 计算出的 `viewerUrl`、`openUrl`、`worktreeUrl`、`mergeUrl`（及其 unit 变体）均使用同源相对路径 `/univer-viewer/?file=<key>`；`gateway` 字段保留 loopback origin 作为模型可见事实。`/univer-api/state` 路由层为投影 URL 统一追加 `&sessionId=<sid>`，Client 将其视为不透明 URL，只允许附加呈现类参数（如语言、`surface`）。
+- **Viewer 静态资源**：Viewer 以 `base: './'` 构建；Gateway 同时在 `/univer-viewer` 与根路径 `/` 挂载同一份静态目录，因此代理层原样转发、不做路径改写，测试或排障仍可直接访问 Gateway 根路径。
+- **`FileState` URL 投影**：Provider 计算出的 `viewerUrl`、`openUrl`、`worktreeUrl`、`mergeUrl`（及其 unit 变体）均使用同源相对路径 `/univer-viewer/?file=<key>`；`gateway` 字段保留 loopback origin 作为模型可见事实。`/univer-api/state` 路由层为投影 URL 统一追加 `&sessionId=<sid>`，Client 根据 DSH 文档的 `baseURI` 解析这些路径与 `/univer-api`，仅附加呈现类参数（如语言、`surface`）。
 
 ## 失败模式与资源回收
 

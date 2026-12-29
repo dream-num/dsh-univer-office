@@ -17,7 +17,7 @@ export class UniverApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${window.location.origin}${path}`, init)
+  const response = await fetch(new URL(`.${path}`, document.baseURI).href, init)
   let body: unknown
   try {
     body = await response.json()

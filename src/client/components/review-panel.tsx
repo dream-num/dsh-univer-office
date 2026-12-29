@@ -2,7 +2,7 @@ import * as React from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { FileState, WorktreeState, WorktreeStatus } from '../../shared/wire/state.ts'
 import { basename } from '../conversation/univer-turn-definition.ts'
-import { localizeViewerUrl } from '../viewer-locale.ts'
+import { localizeViewerUrl, viewerTarget } from '../viewer-locale.ts'
 import type { ViewerLocale } from '../viewer-locale.ts'
 import { PreviewNotice } from './preview-notice.tsx'
 import { UnitChips, unitViewerUrl } from './unit-chips.tsx'
@@ -228,14 +228,13 @@ function statusLabel(status: CardStatus, t: TranslateNS<'univer'>): string {
 
 function withUnit(url: string | undefined, unitId: string | undefined): string | undefined {
   if (url === undefined || unitId === undefined) return url
-  // Host-projected Viewer targets are same-origin relative paths.
-  const target = new URL(url, window.location.origin)
+  const target = viewerTarget(url)
   target.searchParams.set('unit', unitId)
   return target.toString()
 }
 
 function reviewPageUrl(url: string): string {
-  const target = new URL(url, window.location.origin)
+  const target = viewerTarget(url)
   target.searchParams.delete('mode')
   target.searchParams.set('sidebar', 'collapsed')
   return target.toString()

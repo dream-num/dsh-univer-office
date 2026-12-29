@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getUniverStatus } from '../../src/client/api/univer-api.ts'
+import { localizeViewerUrl } from '../../src/client/viewer-locale.ts'
+import { buildRuntimeConfig } from '../../src/gateway-app/contract/runtime-config.ts'
 
 const TARGET = '/uf/test-file/events'
 const COLLAB =
@@ -46,6 +49,42 @@ describe('Viewer WebSocket transport', () => {
     expect(new URL(resolveWebSocketUrl('ws://foreign.invalid/uf/test-file/events')).origin).toBe(
       'wss://dsh.example'
     )
+  })
+
+  it.each(['/', '/proxy/3080/'])(
+    'resolves Client requests and Viewer links under %s',
+    async (path) => {
+      const origin = 'https://dsh.example'
+      const baseURI = origin + path
+      vi.stubGlobal('document', { baseURI })
+      vi.stubGlobal('window', { location: { origin } })
+      const request = vi.fn(async () => Response.json({}))
+      vi.stubGlobal('fetch', request)
+      await getUniverStatus(new AbortController().signal)
+      expect(request).toHaveBeenCalledWith(baseURI + 'univer-api/status', expect.anything())
+      const target = localizeViewerUrl('/univer-viewer/?file=abc&sessionId=s', 'zh-CN')
+      expect(target).toBe(baseURI + 'univer-viewer/?file=abc&sessionId=s&lang=zh-CN')
+      expect(localizeViewerUrl(target, 'zh-CN')).toBe(target)
+    }
+  )
+
+  it('keeps the proxy prefix on the tunnel but not the Gateway target', async () => {
+    const origin = 'https://dsh.example'
+    setLocation({ protocol: 'https:', origin, pathname: '/proxy/3080/univer-viewer/' })
+    const { resolveWebSocketUrl } = await load()
+    const { gatewayBase } = await import('../../src/viewer-app/core/config.ts')
+    const urls = buildRuntimeConfig({ origin: gatewayBase(), gatewayFileKey: 'test-file' })
+    expect(urls.snapshotServerUrl).toContain('/proxy/3080/uf/test-file/')
+    for (const endpoint of [TARGET, urls.collabWebSocketUrl + '?sessionTicket=a%2Bb']) {
+      const socket = new URL(resolveWebSocketUrl(endpoint))
+      expect(socket.origin).toBe('wss://dsh.example')
+      expect(socket.pathname).toBe('/proxy/3080/univer-viewer/ws')
+      expect(socket.searchParams.get('target')).toBe(
+        endpoint === TARGET
+          ? TARGET
+          : '/uf/test-file/universer-api/comb/connect?sessionTicket=a%2Bb'
+      )
+    }
   })
 
   it('routes desktop lifecycle and collaboration sockets to the real Host address', async () => {

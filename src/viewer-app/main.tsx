@@ -8,7 +8,7 @@ import type { ReactElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { applyDocumentAppearance, resolveAppearance, setAppearance } from './appearance'
-import { readLocation } from './core/config'
+import { gatewayBase, readLocation } from './core/config'
 import { initializeDesktopTransport } from './core/desktop-transport.ts'
 import { applyDocumentLang, resolveLang, setLang, t } from './i18n'
 import { App } from './ui/app'
@@ -64,7 +64,7 @@ async function bootstrap(): Promise<void> {
         )
       : new App(
           appRoot,
-          location.origin,
+          gatewayBase(),
           selectedFile,
           loc.worktreeId,
           loc.unitId,

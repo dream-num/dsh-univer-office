@@ -13,10 +13,14 @@ export function viewerLocaleOf(locale: LocaleId): ViewerLocale {
   return locale === 'zh' ? 'zh-CN' : 'en-US'
 }
 
+/** Resolve a Host route against the DSH page directory, keeping already resolved URLs intact. */
+export function viewerTarget(url: string): URL {
+  return new URL(url.startsWith('/') ? `.${url}` : url, document.baseURI)
+}
+
 /** Add Viewer presentation parameters to the Host-owned target. */
 export function localizeViewerUrl(url: string, locale: ViewerLocale, surface?: 'floating'): string {
-  // Host-projected Viewer targets are same-origin relative paths.
-  const target = new URL(url, window.location.origin)
+  const target = viewerTarget(url)
   target.searchParams.set('lang', locale)
   if (surface !== undefined) target.searchParams.set('surface', surface)
   return target.toString()
