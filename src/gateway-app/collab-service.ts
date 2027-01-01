@@ -676,10 +676,12 @@ export class CollabService {
         const mergeUnits = this.worktreeUnits(worktreeId)
         const mergedUnitNames: Record<string, string> = {}
         const renamedUnits: UniverfileWorktreeUnitSummary[] = []
+        const addedUnits: WorktreeCreatedUnit[] = []
         for (const unit of mergeUnits) {
           const baselineRevision = worktree.baseline[unit.unitId]
           if (baselineRevision === undefined) {
             mergedUnitNames[unit.unitId] = unit.name
+            addedUnits.push({ unitId: unit.unitId, type: unit.type, name: unit.name })
             continue
           }
 
@@ -733,7 +735,7 @@ export class CollabService {
           ok: true,
           mergedRevs,
           broadcasts: [],
-          addedUnits: [],
+          addedUnits,
           updatedUnits: renamedUnits.map((unit) => ({
             unitId: unit.unitId,
             name: unit.name,
